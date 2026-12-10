@@ -171,6 +171,20 @@ extension Pet {
         let unpaint = NSMenuItem(title: "Quitar colores", action: #selector(unpaintFromMenu), keyEquivalent: "")
         unpaint.target = self; unpaint.isEnabled = Paint.canUndo && mood != .clean
         menu.addItem(unpaint)
+        let write = NSMenuItem(title: "Texto copiado ✍️", action: nil, keyEquivalent: "")
+        let writeMenu = NSMenu()
+        for (title, key) in [("Corregir", "fix"), ("Más formal", "formal"), ("Más cercano", "casual"), ("Más corto", "shorter"),
+                             ("Traducir al inglés", "en"), ("Traducir al español", "es")] {
+            let it = NSMenuItem(title: title, action: #selector(writeFromMenu(_:)), keyEquivalent: "")
+            it.target = self; it.representedObject = key
+            writeMenu.addItem(it)
+        }
+        writeMenu.addItem(.separator())
+        let draft = NSMenuItem(title: "Redactar algo nuevo…", action: #selector(writeFromMenu(_:)), keyEquivalent: "")
+        draft.target = self; draft.representedObject = "draft"
+        writeMenu.addItem(draft)
+        write.submenu = writeMenu
+        menu.addItem(write)
         let web = NSMenuItem(title: "Resumir una web 📰", action: #selector(webFromMenu), keyEquivalent: "")
         web.target = self
         menu.addItem(web)
@@ -245,6 +259,20 @@ extension Pet {
             chat.input.currentEditor()?.selectedRange = NSRange(location: 7, length: 0)
             chat.append("Mini Claude", "Pega el link de la página (o copia el link antes de elegir la opción) y presiona Enter.", orange)
         }
+    }
+
+    @objc func writeFromMenu(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        openChat()
+        if key == "draft" {
+            chat.input.stringValue = "redacta un correo para "
+            chat.input.currentEditor()?.selectedRange = NSRange(location: 23, length: 0)
+            return
+        }
+        let op: Writing.Op = ["fix": .fix, "formal": .formal, "casual": .casual, "shorter": .shorter,
+                              "en": .translate("inglés"), "es": .translate("español")][key]!
+        chat.append("Tú", "✍️ \(sender.title) el texto copiado", .secondaryLabelColor)
+        chat.runWriting(op, inline: nil)
     }
 
     @objc func setThreshold(_ sender: NSMenuItem) {

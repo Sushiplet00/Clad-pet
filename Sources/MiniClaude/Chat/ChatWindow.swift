@@ -123,6 +123,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             }
         }
 
+        // Redactar, corregir, cambiar el tono o traducir (lo copiado o lo que venga después de ":")
+        if let w = Writing.parse(q) { runWriting(w.op, inline: w.text); return }
+
         // Archivos pesados a la tarjeta SD
         if Offload.isUndoRequest(q) {
             append("Mini Claude", "Voy a buscar tus archivos a la tarjeta 📦", orange)
@@ -221,6 +224,41 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             let ok = p.terminationStatus == 0
             let text = (ok ? out : err + "\n" + out).trimmingCharacters(in: .whitespacesAndNewlines)
             DispatchQueue.main.async { self.finish(ok: ok, text: text) }
+        }
+    }
+
+    /// Corrige, reescribe o traduce en una llamada aparte; el resultado queda en el portapapeles
+    func runWriting(_ op: Writing.Op, inline: String?) {
+        let text = inline ?? (op.needsText ? Writing.clipboard() : "")
+        guard let t = text else {
+            append("Mini Claude", "Primero copia el texto (⌘C) y después pídemelo. También puedes escribirlo después de dos puntos, por ejemplo:  corrige: ayer fuimos ha la playa", orange)
+            pet.say("?", 1.5)
+            return
+        }
+        input.isEnabled = false
+        pet.thinking = true
+        let model = Writing.model(for: t)
+        if model == .sonnet { append("Mini Claude", "Es un texto largo, se lo paso a Sonnet ✍️", orange) }
+        Claude.run(Writing.prompt(op, t), system: Writing.system, model: model) { r in
+            self.pet.thinking = false
+            self.input.isEnabled = true
+            self.panel.makeFirstResponder(self.input)
+            switch r {
+            case .success(let out):
+                Writing.copy(out)
+                self.append("Claude", out, orange)
+                self.append("Mini Claude", "\(op.title). Ya está copiado: pégalo donde quieras con ⌘V.", orange)
+                self.pet.say("📋 ¡copiado!", 2)
+            case .failure(let e) where e.aiUnavailable && op == .fix:
+                let local = Writing.localFix(t)
+                Writing.copy(local.text)
+                self.append("Mini Claude (sin IA)", local.text, orange)
+                self.append("Mini Claude", "No pude usar a Claude, así que usé el corrector de macOS: cambié \(local.changes) palabra(s). Solo revisa la ortografía, no la gramática. Ya está copiado.\n\n(\(e.message))", orange)
+                self.pet.say("📋 ¡copiado!", 2)
+            case .failure(let e):
+                self.append("Mini Claude", e.message + (e.aiUnavailable ? "\nSin IA solo puedo corregir la ortografía (\"corrige\")." : ""), .systemRed)
+                self.pet.say("?", 1.5)
+            }
         }
     }
 
