@@ -1,7 +1,7 @@
 # Estado actual (léelo primero)
 
 - El proyecto vive en `~/MiniClaude` (no en `~/Proyectos/MiniClaude`).
-- **No existe una "v2" todavía.** El código es el Mini Claude original, ya dividido en `Sources/MiniClaude/` (paso 1 hecho). No hay `Router`, `Intent`, `Store`, Sonnet ni modo sin IA: esas piezas de las reglas de la sección 4 se crean cuando un paso las necesite por primera vez.
+- **No existe una "v2" todavía.** El código es el Mini Claude original, ya dividido en `Sources/MiniClaude/` (paso 1 hecho). No hay `Router`, `Intent` ni `Store` todavía: cada acción reconoce su pedido por palabras clave en `ChatWindow.send()` y guarda su propio registro de deshacer. Sonnet se usa solo para textos largos (paso 2) y el modo sin IA es el interruptor del menú.
 - Ya está empaquetado como app (parte del paso 5): `./build-app.sh` compila todo `Sources/`, arma el ícono, firma ad-hoc e instala `/Applications/MiniClaude.app` (bundle id `local.miniclaude`, `LSUIElement`). Tiene "Abrir al iniciar sesión" con `SMAppService`.
 - Los registros de deshacer ya están en `~/Library/Application Support/MiniClaude/`.
 - **Paso 2 hecho** (redacción y corrección; la traducción se quitó a pedido del usuario): `Actions/Writing.swift` reconoce el pedido y arma el prompt; `Chat/Claude.swift` es la llamada suelta (`--no-session-persistence`, sin herramientas) que pide la regla 4. Textos de más de 4.000 caracteres van a Sonnet. Sin IA solo funciona "corrige", con `NSSpellChecker`.
