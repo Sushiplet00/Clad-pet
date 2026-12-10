@@ -5,6 +5,8 @@
 - Ya está empaquetado como app (parte del paso 5): `./build-app.sh` compila todo `Sources/`, arma el ícono, firma ad-hoc e instala `/Applications/MiniClaude.app` (bundle id `local.miniclaude`, `LSUIElement`). Tiene "Abrir al iniciar sesión" con `SMAppService`.
 - Los registros de deshacer ya están en `~/Library/Application Support/MiniClaude/`.
 - **Paso 2 hecho** (redacción y corrección; la traducción se quitó a pedido del usuario): `Actions/Writing.swift` reconoce el pedido y arma el prompt; `Chat/Claude.swift` es la llamada suelta (`--no-session-persistence`, sin herramientas) que pide la regla 4. Textos de más de 4.000 caracteres van a Sonnet. Sin IA solo funciona "corrige", con `NSSpellChecker`.
+- **Paso 3 hecho:** `Actions/Organize.swift` (por proyecto con IA: Haiku solo ve nombres y devuelve JSON que Swift valida; sin IA: por prefijo del nombre o por mes; plan + "sí" + pila de deshacer en `organizar.json`, se puede deshacer varias veces) y `Actions/Unused.swift` (`kMDItemLastUsedDate` > 90 días, ventana con casillas sin marcar de entrada, siempre a la papelera; con IA agrega una frase por archivo). "Ordenar escritorio" por tipo no cambió. "Por app de origen" quedó fuera.
+- Interruptor **Usar IA** en el clic derecho (`aiEnabled` en `Support/Config.swift`); `Claude.run` y el chat lo respetan.
 - **Traducción: quitada.** El usuario no la quiere. (Nota técnica por si vuelve: el framework Translation de Apple se quedó colgado más de 40 s en este Mac, macOS 27.)
 - Probar cambios de dibujo o lógica sin tocar archivos reales: compilar todos los `Sources` menos `main.swift` junto a un `main.swift` de prueba que crea un `Pet` y lo dibuja con `cacheDisplay`, o que corre `Tidy.plan(in:)` sobre una carpeta de prueba.
 

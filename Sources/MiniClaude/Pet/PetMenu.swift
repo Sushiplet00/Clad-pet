@@ -187,6 +187,24 @@ extension Pet {
         let web = NSMenuItem(title: "Resumir una web 📰", action: #selector(webFromMenu), keyEquivalent: "")
         web.target = self
         menu.addItem(web)
+        let org = NSMenuItem(title: "Organizar 🗂️", action: nil, keyEquivalent: "")
+        let orgMenu = NSMenu()
+        orgMenu.autoenablesItems = false
+        for (title, key) in [("Escritorio por proyecto", "desk-p"), ("Descargas por proyecto", "down-p"),
+                             ("Escritorio por fecha", "desk-d"), ("Descargas por fecha", "down-d")] {
+            let it = NSMenuItem(title: title, action: #selector(organizeFromMenu(_:)), keyEquivalent: "")
+            it.target = self; it.representedObject = key; it.isEnabled = mood != .clean
+            orgMenu.addItem(it)
+        }
+        orgMenu.addItem(.separator())
+        let orgUndo = NSMenuItem(title: "Deshacer organización", action: #selector(organizeUndoFromMenu), keyEquivalent: "")
+        orgUndo.target = self; orgUndo.isEnabled = Organize.canUndo && mood != .clean
+        orgMenu.addItem(orgUndo)
+        org.submenu = orgMenu
+        menu.addItem(org)
+        let unused = NSMenuItem(title: "Sugerir papelera (sin usar hace +\(Unused.days) días) 🗑️", action: #selector(unusedFromMenu), keyEquivalent: "")
+        unused.target = self; unused.isEnabled = mood != .clean
+        menu.addItem(unused)
         let sd = NSMenuItem(title: "Mandar pesados a la SD (más de \(Offload.human(Offload.threshold))) 💾", action: #selector(offloadFromMenu), keyEquivalent: "")
         sd.target = self; sd.isEnabled = mood != .clean
         menu.addItem(sd)
@@ -220,6 +238,9 @@ extension Pet {
         sleep.target = self; sleep.isEnabled = mood != .clean
         menu.addItem(sleep)
         menu.addItem(.separator())
+        let ai = NSMenuItem(title: "Usar IA (Claude)", action: #selector(toggleAI), keyEquivalent: "")
+        ai.target = self; ai.state = aiEnabled ? .on : .off
+        menu.addItem(ai)
         let login = NSMenuItem(title: "Abrir al iniciar sesión", action: #selector(toggleLoginItem), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -271,6 +292,22 @@ extension Pet {
         let op: Writing.Op = ["fix": .fix, "formal": .formal, "casual": .casual, "shorter": .shorter][key]!
         chat.append("Tú", "✍️ \(sender.title) el texto copiado", .secondaryLabelColor)
         chat.runWriting(op, inline: nil)
+    }
+
+    @objc func organizeFromMenu(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        openChat()
+        chat.append("Tú", "🗂️ Organizar \(sender.title.lowercased())", .secondaryLabelColor)
+        chat.proposeOrganize(key.hasPrefix("desk") ? Organize.roots[0] : Organize.roots[1], mode: key.hasSuffix("-d") ? .date : .project)
+    }
+
+    @objc func organizeUndoFromMenu() { openChat(); chat.append("Mini Claude", chat.undoOrganize(), orange) }
+
+    @objc func unusedFromMenu() { openChat(); chat.proposeUnused() }
+
+    @objc func toggleAI() {
+        aiEnabled.toggle()
+        say(aiEnabled ? "IA encendida 🧠" : "IA apagada", 2)
     }
 
     @objc func setThreshold(_ sender: NSMenuItem) {

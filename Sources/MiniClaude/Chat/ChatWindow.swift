@@ -12,6 +12,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var lastQuestion = ""
     var pendingOffload: Offload.Plan?
     var pendingCache: [CacheClean.Entry]?
+    var pendingOrganize: Organize.Plan?
     var retried = false
 
     let systemPrompt = """
@@ -108,6 +109,21 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         if CacheClean.isRequest(q) { proposeCacheClean(); return }
 
+        // Respuesta a "¿los organizo?"
+        if let plan = pendingOrganize {
+            pendingOrganize = nil
+            let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
+            let yes = ["si", "dale", "ok", "okay", "ya", "hazlo", "organiza", "yes", "claro", "va"]
+            if words.contains(where: { yes.contains($0) }) && !words.contains("no") {
+                append("Mini Claude", "¡Voy! Saco la escoba 🧹", orange)
+                pet.startOrganize(plan) { [weak self] in self?.append("Mini Claude", $0, orange) }
+                return
+            }
+            if words.contains("no") || words.contains("cancela") || words.contains("nada") {
+                append("Mini Claude", "Ok, no muevo nada.", orange); return
+            }
+        }
+
         // Respuesta a "¿los muevo a la SD?"
         if let plan = pendingOffload {
             pendingOffload = nil
@@ -125,6 +141,13 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
         // Redactar, corregir o cambiar el tono (lo copiado o lo que venga después de ":")
         if let w = Writing.parse(q) { runWriting(w.op, inline: w.text); return }
+
+        // Organizar por proyecto o fecha, deshacerlo, y sugerir papelera por desuso
+        if f.contains("organiz") && (f.contains("deshac") || f.contains("deshaz")) && !f.contains("escritorio") {
+            append("Mini Claude", undoOrganize(), orange); return
+        }
+        if Unused.isRequest(q) { proposeUnused(); return }
+        if let o = Organize.parse(q) { proposeOrganize(o.root, mode: o.mode); return }
 
         // Archivos pesados a la tarjeta SD
         if Offload.isUndoRequest(q) {
@@ -193,6 +216,10 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     /// Le manda la pregunta a Claude Haiku por el comando `claude`
     func ask(_ q: String) {
+        guard aiEnabled else {
+            append("Mini Claude", Claude.Failure.disabled.message + " Sin IA puedo: ordenar, organizar por fecha o prefijo, sugerir papelera, buscar archivos, corregir ortografía, colorear carpetas, SD y caché.", orange)
+            return
+        }
         guard let claude = ChatWindow.claudePath() else {
             append("Mini Claude", "No encontré el comando `claude`. Instala Claude Code para chatear.", .systemRed)
             return
@@ -258,6 +285,90 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             case .failure(let e):
                 self.append("Mini Claude", e.message + (e.aiUnavailable ? "\nSin IA solo puedo corregir la ortografía (\"corrige\")." : ""), .systemRed)
                 self.pet.say("?", 1.5)
+            }
+        }
+    }
+
+    // MARK: Organizar (paso 3)
+
+    func proposeOrganize(_ root: (name: String, url: URL), mode: Organize.Mode) {
+        let files = Array(Organize.looseFiles(in: root.url).prefix(Organize.maxFiles))
+        guard !files.isEmpty else {
+            append("Mini Claude", "\(root.name) no tiene archivos sueltos para organizar ✨", orange); return
+        }
+        if mode == .date {
+            showOrganizePlan(.init(root: root.url, rootName: root.name, groups: Organize.byMonth(files), byAI: false, mode: .date), note: nil)
+            return
+        }
+        input.isEnabled = false
+        pet.thinking = true
+        append("Mini Claude", "Miro los nombres de los \(files.count) archivos sueltos de \(root.name) (solo los nombres, no lo que tienen adentro)…", orange)
+        Claude.run(Organize.aiPrompt(files), system: Organize.aiSystem) { r in
+            self.pet.thinking = false
+            self.input.isEnabled = true
+            self.panel.makeFirstResponder(self.input)
+            switch r {
+            case .success(let text):
+                if let groups = Organize.parseAI(text, files: files), !groups.isEmpty {
+                    self.showOrganizePlan(.init(root: root.url, rootName: root.name, groups: groups, byAI: true, mode: .project), note: nil)
+                } else {
+                    self.showOrganizePlan(.init(root: root.url, rootName: root.name, groups: Organize.byPrefix(files), byAI: false, mode: .project),
+                                          note: "Claude no encontró proyectos claros, así que probé agrupando por el comienzo del nombre.")
+                }
+            case .failure(let e):
+                self.showOrganizePlan(.init(root: root.url, rootName: root.name, groups: Organize.byPrefix(files), byAI: false, mode: .project),
+                                      note: "Sin IA (\(e.aiUnavailable ? "no disponible" : "falló")): agrupé por el comienzo del nombre.")
+            }
+        }
+    }
+
+    func showOrganizePlan(_ plan: Organize.Plan, note: String?) {
+        var msg = note.map { $0 + "\n" } ?? ""
+        guard !plan.groups.isEmpty else {
+            msg += "No encontré grupos claros en \(plan.rootName)." + (plan.mode == .project ? " Puedes probar por fecha: \"organiza \(plan.rootName.lowercased()) por fecha\"." : "")
+            append("Mini Claude", msg, orange); pet.say("?", 1.5); return
+        }
+        let total = plan.groups.reduce(0) { $0 + $1.files.count }
+        msg += "Propongo mover \(total) archivo(s) de \(plan.rootName) a \(plan.groups.count) carpeta(s):\n"
+        msg += plan.groups.prefix(15).map { g in
+            let names = g.files.prefix(3).map { $0.lastPathComponent }.joined(separator: ", ")
+            return "• \(g.name) (\(g.files.count)): \(names)\(g.files.count > 3 ? "…" : "")"
+        }.joined(separator: "\n")
+        if plan.groups.count > 15 { msg += "\n• …y \(plan.groups.count - 15) carpetas más" }
+        msg += "\nLo demás queda donde está. Se puede deshacer.\n¿Los organizo? Responde \"sí\" o \"no\"."
+        pendingOrganize = plan
+        append("Mini Claude", msg, orange)
+        pet.say("?", 2)
+    }
+
+    func undoOrganize() -> String {
+        guard let r = Organize.undoLast() else { return "No hay organizaciones mías para deshacer." }
+        pet.say("↩️", 1.5); pet.hopV = 4
+        return "Devolví \(r.ok) archivo(s) a su lugar." + (r.failed > 0 ? " \(r.failed) ya no estaban donde los dejé." : "")
+            + (Organize.canUndo ? " Todavía puedo deshacer una organización anterior." : "")
+    }
+
+    func proposeUnused() {
+        input.isEnabled = false
+        pet.thinking = true
+        append("Mini Claude", "Busco en Escritorio y Descargas lo que no abres hace más de \(Unused.days) días…", orange)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let items = Unused.scan()
+            DispatchQueue.main.async {
+                self.pet.thinking = false
+                self.input.isEnabled = true
+                guard !items.isEmpty else {
+                    self.append("Mini Claude", "No encontré archivos sin usar hace más de \(Unused.days) días ✨", orange); return
+                }
+                let total = items.reduce(Int64(0)) { $0 + $1.size }
+                self.append("Mini Claude", "Encontré \(items.count) archivo(s) (\(Offload.human(total))). Te abrí una lista: marca lo que quieras mandar a la papelera (nada va marcado de entrada).", orange)
+                let p = UnusedPanel(items: items) { [weak self] urls in
+                    self?.pet.startTrash(urls) { msg in self?.append("Mini Claude", msg, orange) }
+                }
+                p.show()
+                Claude.run(Unused.aiPrompt(items), system: Unused.aiSystem) { r in
+                    if case .success(let text) = r { p.setReasons(Unused.parseReasons(text)) }
+                }
             }
         }
     }

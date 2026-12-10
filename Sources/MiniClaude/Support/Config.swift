@@ -10,3 +10,9 @@ enum Mood { case lounge, chase, scared, held, happy, watch, clean }
 let reactRadius: CGFloat = 150                  // distancia (px) a la que reacciona al cursor
 enum Activity { case walking, phone, book, nap }      // qué hace en su esquina
 enum Media { case none, music, video }
+
+/// Interruptor de la IA (clic derecho → Usar IA). Apagado, todo funciona con reglas locales.
+var aiEnabled: Bool {
+    get { UserDefaults.standard.object(forKey: "aiEnabled") as? Bool ?? true }
+    set { UserDefaults.standard.set(newValue, forKey: "aiEnabled") }
+}
