@@ -173,8 +173,7 @@ extension Pet {
         menu.addItem(unpaint)
         let write = NSMenuItem(title: "Texto copiado ✍️", action: nil, keyEquivalent: "")
         let writeMenu = NSMenu()
-        for (title, key) in [("Corregir", "fix"), ("Más formal", "formal"), ("Más cercano", "casual"), ("Más corto", "shorter"),
-                             ("Traducir al inglés", "en"), ("Traducir al español", "es")] {
+        for (title, key) in [("Corregir", "fix"), ("Más formal", "formal"), ("Más cercano", "casual"), ("Más corto", "shorter")] {
             let it = NSMenuItem(title: title, action: #selector(writeFromMenu(_:)), keyEquivalent: "")
             it.target = self; it.representedObject = key
             writeMenu.addItem(it)
@@ -269,8 +268,7 @@ extension Pet {
             chat.input.currentEditor()?.selectedRange = NSRange(location: 23, length: 0)
             return
         }
-        let op: Writing.Op = ["fix": .fix, "formal": .formal, "casual": .casual, "shorter": .shorter,
-                              "en": .translate("inglés"), "es": .translate("español")][key]!
+        let op: Writing.Op = ["fix": .fix, "formal": .formal, "casual": .casual, "shorter": .shorter][key]!
         chat.append("Tú", "✍️ \(sender.title) el texto copiado", .secondaryLabelColor)
         chat.runWriting(op, inline: nil)
     }

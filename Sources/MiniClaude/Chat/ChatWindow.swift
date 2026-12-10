@@ -123,7 +123,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             }
         }
 
-        // Redactar, corregir, cambiar el tono o traducir (lo copiado o lo que venga después de ":")
+        // Redactar, corregir o cambiar el tono (lo copiado o lo que venga después de ":")
         if let w = Writing.parse(q) { runWriting(w.op, inline: w.text); return }
 
         // Archivos pesados a la tarjeta SD
@@ -227,7 +227,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
     }
 
-    /// Corrige, reescribe o traduce en una llamada aparte; el resultado queda en el portapapeles
+    /// Corrige o reescribe en una llamada aparte; el resultado queda en el portapapeles
     func runWriting(_ op: Writing.Op, inline: String?) {
         let text = inline ?? (op.needsText ? Writing.clipboard() : "")
         guard let t = text else {

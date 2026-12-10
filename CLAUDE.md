@@ -4,8 +4,8 @@
 - **No existe una "v2" todavía.** El código es el Mini Claude original, ya dividido en `Sources/MiniClaude/` (paso 1 hecho). No hay `Router`, `Intent`, `Store`, Sonnet ni modo sin IA: esas piezas de las reglas de la sección 4 se crean cuando un paso las necesite por primera vez.
 - Ya está empaquetado como app (parte del paso 5): `./build-app.sh` compila todo `Sources/`, arma el ícono, firma ad-hoc e instala `/Applications/MiniClaude.app` (bundle id `local.miniclaude`, `LSUIElement`). Tiene "Abrir al iniciar sesión" con `SMAppService`.
 - Los registros de deshacer ya están en `~/Library/Application Support/MiniClaude/`.
-- **Paso 2 hecho** (redacción, corrección y traducción): `Actions/Writing.swift` reconoce el pedido y arma el prompt; `Chat/Claude.swift` es la llamada suelta (`--no-session-persistence`, sin herramientas) que pide la regla 4. Textos de más de 4.000 caracteres van a Sonnet. Sin IA solo funciona "corrige", con `NSSpellChecker`.
-- **Traducción sin IA: pendiente.** El framework Translation de Apple no respondió en este Mac (macOS 27): `LanguageAvailability.status` y `TranslationSession(installedSource:target:)` se quedaron colgados más de 40 s, tanto en un ejecutable suelto como dentro de una .app. Reintentarlo más adelante, quizás desde una vista SwiftUI con `.translationTask`.
+- **Paso 2 hecho** (redacción y corrección; la traducción se quitó a pedido del usuario): `Actions/Writing.swift` reconoce el pedido y arma el prompt; `Chat/Claude.swift` es la llamada suelta (`--no-session-persistence`, sin herramientas) que pide la regla 4. Textos de más de 4.000 caracteres van a Sonnet. Sin IA solo funciona "corrige", con `NSSpellChecker`.
+- **Traducción: quitada.** El usuario no la quiere. (Nota técnica por si vuelve: el framework Translation de Apple se quedó colgado más de 40 s en este Mac, macOS 27.)
 - Probar cambios de dibujo o lógica sin tocar archivos reales: compilar todos los `Sources` menos `main.swift` junto a un `main.swift` de prueba que crea un `Pet` y lo dibuja con `cacheDisplay`, o que corre `Tidy.plan(in:)` sobre una carpeta de prueba.
 
 ---
