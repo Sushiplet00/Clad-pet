@@ -162,6 +162,12 @@ extension Pet {
         let findIn = NSMenuItem(title: "Buscar por contenido… 🔎", action: #selector(contentSearchFromMenu), keyEquivalent: "")
         findIn.target = self
         menu.addItem(findIn)
+        let today = NSMenuItem(title: "Resumen del día ☀️", action: #selector(summaryFromMenu(_:)), keyEquivalent: "")
+        today.target = self; today.tag = 1
+        menu.addItem(today)
+        let week = NSMenuItem(title: "Resumen de la semana", action: #selector(summaryFromMenu(_:)), keyEquivalent: "")
+        week.target = self; week.tag = 7
+        menu.addItem(week)
         let notes = NSMenuItem(title: "Buscar en Notas… 📝", action: #selector(notesFromMenu), keyEquivalent: "")
         notes.target = self
         menu.addItem(notes)
@@ -256,6 +262,12 @@ extension Pet {
         menuOpen = true                                 // el menú bloquea hasta que eliges o lo cierras
         NSMenu.popUpContextMenu(menu, with: e, for: self)
         menuOpen = false
+    }
+
+    @objc func summaryFromMenu(_ sender: NSMenuItem) {
+        openChat()
+        chat.append("Tú", sender.tag == 1 ? "☀️ Resumen del día" : "☀️ Resumen de la semana", .secondaryLabelColor)
+        chat.summarizeDay(sender.tag)
     }
 
     @objc func notesFromMenu() {

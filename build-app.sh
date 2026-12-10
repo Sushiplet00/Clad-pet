@@ -38,7 +38,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSDocumentsFolderUsageDescription</key> <string>Para buscar archivos y mandar los pesados a la tarjeta SD.</string>
   <key>NSDownloadsFolderUsageDescription</key> <string>Para buscar archivos y mandar los pesados a la tarjeta SD.</string>
   <key>NSRemovableVolumesUsageDescription</key> <string>Para guardar tus archivos pesados en la tarjeta SD.</string>
-  <key>NSAppleEventsUsageDescription</key>    <string>Para buscar en tus Notas (solo lectura, nunca cambia nada) y mostrarte archivos en el Finder.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key> <string>Para tu resumen del día: leo tus eventos, nunca los cambio.</string>
+  <key>NSCalendarsUsageDescription</key>   <string>Para tu resumen del día: leo tus eventos, nunca los cambio.</string>
+  <key>NSRemindersFullAccessUsageDescription</key> <string>Para tu resumen del día: leo tus recordatorios pendientes, nunca los cambio.</string>
+  <key>NSRemindersUsageDescription</key>   <string>Para tu resumen del día: leo tus recordatorios pendientes, nunca los cambio.</string>
+  <key>NSAppleEventsUsageDescription</key>    <string>Para buscar en tus Notas y armar tu resumen del día con Mail (solo lectura, nunca cambia nada), y mostrarte archivos en el Finder.</string>
 </dict>
 </plist>
 PLIST

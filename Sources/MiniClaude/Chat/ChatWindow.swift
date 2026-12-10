@@ -178,6 +178,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             if text.count > 40 { ask(WebPage.prompt(title: "", url: "(texto pegado)", text: String(text))); return }
         }
 
+        // Resumen del día o de la semana (solo lectura)
+        if let days = DaySummary.parse(q) { summarizeDay(days); return }
+
         // Buscar en la app Notas (solo lectura)
         if NotesSearch.isRequest(q) { searchNotes(q); return }
 
@@ -291,6 +294,31 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             case .failure(let e):
                 self.append("Mini Claude", e.message + (e.aiUnavailable ? "\nSin IA solo puedo corregir la ortografía (\"corrige\")." : ""), .systemRed)
                 self.pet.say("?", 1.5)
+            }
+        }
+    }
+
+    // MARK: Resumen del día (paso 7)
+
+    func summarizeDay(_ days: Int) {
+        input.isEnabled = false
+        pet.thinking = true
+        append("Mini Claude", "Reviso tu calendario, recordatorios, correos y notas \(DaySummary.period(days)) (solo leo, no cambio nada)…", orange)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let d = DaySummary.gather(days: days)
+            DispatchQueue.main.async {
+                func done() { self.pet.thinking = false; self.input.isEnabled = true; self.panel.makeFirstResponder(self.input); self.pet.say("☀️", 2) }
+                let notes = [d.mailState, d.notesState, d.calendarState].filter { !$0.isEmpty }
+                Claude.run(DaySummary.aiPrompt(d), system: DaySummary.aiSystem) { r in
+                    done()
+                    switch r {
+                    case .success(let text):
+                        self.append("Claude", text.replacingOccurrences(of: "**", with: ""), orange)
+                        if !notes.isEmpty { self.append("Mini Claude", "Ojo: " + notes.joined(separator: "\n"), orange) }
+                    case .failure(let e):
+                        self.append("Mini Claude", DaySummary.plain(d) + (e.aiUnavailable && aiEnabled ? "\n\n(Sin IA esta vez: " + e.message + ")" : ""), orange)
+                    }
+                }
             }
         }
     }
