@@ -399,6 +399,7 @@ final class Pet: NSView {
             look = (Int(now * 3) % 3 - 1, 0)
         }
         if camera && mood != .held { goal = nil }      // se queda quieto para la foto
+        if djMode && mood != .held && mood != .clean && !thinking { goal = nil; sitting = true; djTick(now) }   // en su tornamesa
         if catching { goal = nil; sitting = false }    // se queda quieto con los brazos arriba para recibirlo
         if menuOpen { goal = nil }                     // quieto mientras eliges una opción del menú
         if camera && now - cameraStart > 0.9 && now - cameraStart < 1.0 { say("¡click!", 1.2) }
@@ -447,4 +448,10 @@ final class Pet: NSView {
     var catching = false                           // estás arrastrando archivos por la pantalla
     var pressCount = 0, wasPressed = false
     var lastTrashed: [(from: URL, to: URL)] = []
+
+    // Modo DJ
+    var djMode = false
+    var djTrack: Music.Track?
+    var djNextPoll: CFTimeInterval = 0
+    var djPolling = false
 }

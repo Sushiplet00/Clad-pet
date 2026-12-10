@@ -158,6 +158,13 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Redactar, corregir o cambiar el tono (lo copiado o lo que venga después de ":")
         if let w = Writing.parse(q) { runWriting(w.op, inline: w.text); return }
 
+        // Música: controles, pedir por ánimo y modo DJ
+        if let m = Music.parse(q) {
+            if case .mood = m { append("Mini Claude", "🎧 Buscando qué poner…", orange) }
+            pet.music(m) { [weak self] msg in self?.append("Mini Claude", msg, orange) }
+            return
+        }
+
         // Organizar por proyecto o fecha, deshacerlo, y sugerir papelera por desuso
         if f.contains("organiz") && (f.contains("deshac") || f.contains("deshaz")) && !f.contains("escritorio") {
             append("Mini Claude", undoOrganize(), orange); return

@@ -6,7 +6,7 @@ extension Pet {
     override func draw(_ dirty: NSRect) {
         NSColor.clear.set(); bounds.fill(using: .copy)
         NSGraphicsContext.current?.shouldAntialias = false
-        let listening = media == .music && mood == .lounge && sitting
+        let listening = (media == .music && mood == .lounge && sitting) || (djMode && !sleepMode && sitting && mood != .clean)
         let nod: CGFloat = listening && Int(t * 2.2) % 2 == 0 ? -U : 0     // cabecea al ritmo
         let b = (hop / U).rounded() * U - (sitting ? 2 * U : 0) + nod
         func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: NSColor = orange) {
@@ -17,8 +17,9 @@ extension Pet {
         let laptop = thinking && sitting && !cam && !sleepMode
         let phone = onPhone && sitting && !laptop && !cam && !sleepMode
         let book = reading && sitting && !laptop && !cam && !sleepMode
+        let deck = djMode && sitting && !laptop && !cam && !sleepMode && mood != .clean
         let cleaning = mood == .clean
-        let headphones = media == .music && mood != .held && mood != .scared && !sleepMode
+        let headphones = (media == .music || deck) && mood != .held && mood != .scared && !sleepMode
         let top: CGFloat = asleep ? 10 : 11           // fila justo encima de la cabeza
 
         // sombra (no salta)
@@ -36,7 +37,7 @@ extension Pet {
 
         // cuerpo y brazos
         px(2, 4, 12, asleep ? 6 : 7)
-        if phone || book || laptop || cam {
+        if phone || book || laptop || cam || deck {
             // las manos van adelante, sosteniendo el objeto (se dibujan con él)
         } else if catching {
             let w = CGFloat(Int(t * 6) % 2)
@@ -121,6 +122,24 @@ extension Pet {
             px(10, 4, 2, 1, gold); px(10, 2, 2, 1, gold)       // título y pie de la portada
             px(4, 3, 2, 2, NSColor(srgbRed: 0.50, green: 0.56, blue: 0.74, alpha: 1))   // texto de la contratapa
             px(2, 3, 1, 2); px(13, 3, 1, 2)          // manitos
+        }
+
+        // tornamesa de DJ: mueble oscuro, disco girando, luces que parpadean y manitos haciendo scratch
+        if deck && !phone && !book {
+            let wood = NSColor(white: 0.20, alpha: 1), top = NSColor(white: 0.36, alpha: 1)
+            px(0, 2, 16, 3, wood)                                       // mueble (más arriba: sentado baja 2 filas)
+            px(0, 5, 16, 1, top)                                        // cubierta
+            let spin = Int(t * 8) % 4
+            px(2, 5, 6, 1, ink)                                         // disco sobre la cubierta
+            px(3 + CGFloat(spin), 5, 1, 1, NSColor(srgbRed: 0.85, green: 0.25, blue: 0.25, alpha: 1))   // etiqueta que gira
+            px(10, 5, 3, 1, NSColor(white: 0.8, alpha: 1))              // brazo de la aguja
+            let beat = Int(t * 4) % 2 == 0
+            px(10, 3, 1, 1, beat ? NSColor(srgbRed: 0.3, green: 0.9, blue: 0.4, alpha: 1) : top)          // luces
+            px(12, 3, 1, 1, beat ? top : NSColor(srgbRed: 0.95, green: 0.75, blue: 0.2, alpha: 1))
+            px(14, 3, 1, 1, NSColor(srgbRed: 0.85, green: 0.25, blue: 0.25, alpha: 1))
+            px(2, 3, 5, 1, NSColor(white: 0.28, alpha: 1))              // ranura del mixer
+            let scratch = CGFloat(Int(t * 6) % 2)
+            px(1 + scratch * 2, 6, 2, 1); px(13, 6, 2, 1)               // manitos: una hace scratch, otra en la consola
         }
 
         // laptop vista desde atrás: tapa plateada con logo, base y manitos tecleando

@@ -42,7 +42,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSCalendarsUsageDescription</key>   <string>Para tu resumen del día: leo tus eventos, nunca los cambio.</string>
   <key>NSRemindersFullAccessUsageDescription</key> <string>Para tu resumen del día: leo tus recordatorios pendientes, nunca los cambio.</string>
   <key>NSRemindersUsageDescription</key>   <string>Para tu resumen del día: leo tus recordatorios pendientes, nunca los cambio.</string>
-  <key>NSAppleEventsUsageDescription</key>    <string>Para buscar en tus Notas y armar tu resumen del día con Mail (solo lectura, nunca cambia nada), y mostrarte archivos en el Finder.</string>
+  <key>NSAppleEventsUsageDescription</key>    <string>Para buscar en tus Notas, armar tu resumen del día y organizar tu correo en Mail (con tu confirmación), controlar Spotify o Música, y mostrarte archivos en el Finder.</string>
 </dict>
 </plist>
 PLIST

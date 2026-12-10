@@ -162,6 +162,7 @@ extension Pet {
         let findIn = NSMenuItem(title: "Buscar por contenido… 🔎", action: #selector(contentSearchFromMenu), keyEquivalent: "")
         findIn.target = self
         menu.addItem(findIn)
+        menu.addItem(musicMenu())
         let mailItem = NSMenuItem(title: "Organizar correos ✉️", action: #selector(mailFromMenu), keyEquivalent: "")
         mailItem.target = self; mailItem.isEnabled = mood != .clean
         menu.addItem(mailItem)
