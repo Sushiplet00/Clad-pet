@@ -162,6 +162,12 @@ extension Pet {
         let findIn = NSMenuItem(title: "Buscar por contenido… 🔎", action: #selector(contentSearchFromMenu), keyEquivalent: "")
         findIn.target = self
         menu.addItem(findIn)
+        let mailItem = NSMenuItem(title: "Organizar correos ✉️", action: #selector(mailFromMenu), keyEquivalent: "")
+        mailItem.target = self; mailItem.isEnabled = mood != .clean
+        menu.addItem(mailItem)
+        let mailUndo = NSMenuItem(title: "Deshacer orden de correos", action: #selector(mailUndoFromMenu), keyEquivalent: "")
+        mailUndo.target = self; mailUndo.isEnabled = MailOrganize.canUndo && mood != .clean
+        menu.addItem(mailUndo)
         let today = NSMenuItem(title: "Resumen del día ☀️", action: #selector(summaryFromMenu(_:)), keyEquivalent: "")
         today.target = self; today.tag = 1
         menu.addItem(today)
@@ -262,6 +268,17 @@ extension Pet {
         menuOpen = true                                 // el menú bloquea hasta que eliges o lo cierras
         NSMenu.popUpContextMenu(menu, with: e, for: self)
         menuOpen = false
+    }
+
+    @objc func mailFromMenu() {
+        openChat()
+        chat.append("Tú", "✉️ Organizar correos", .secondaryLabelColor)
+        chat.proposeMail()
+    }
+
+    @objc func mailUndoFromMenu() {
+        openChat()
+        startMailUndo { [weak self] in self?.report($0) }
     }
 
     @objc func summaryFromMenu(_ sender: NSMenuItem) {

@@ -192,7 +192,7 @@ enum Organize {
         let verb = ["organiz", "agrupa", "ordena", "clasific", "acomoda"].contains { f.contains($0) }
         let byDate = f.contains("por fecha") || f.contains("por mes")
         let byProject = ["por proyecto", "por tema", "por cliente", "por evento", "agrupa", "clasific"].contains { f.contains($0) }
-        guard verb && (byDate || byProject) else { return nil }
+        guard verb && (byDate || byProject), !MailOrganize.isRequest(q) else { return nil }   // "organiza mis correos…" es de Mail
         let root = f.contains("descarga") || f.contains("download") ? roots[1] : roots[0]
         return (root, byDate ? .date : .project)
     }

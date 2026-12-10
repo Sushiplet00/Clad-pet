@@ -13,6 +13,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var pendingOffload: Offload.Plan?
     var pendingCache: [CacheClean.Entry]?
     var pendingOrganize: Organize.Plan?
+    var pendingMail: MailOrganize.Plan?
     var retried = false
 
     let systemPrompt = """
@@ -109,6 +110,21 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         if CacheClean.isRequest(q) { proposeCacheClean(); return }
 
+        // Respuesta a "¿muevo estos correos?"
+        if let plan = pendingMail {
+            pendingMail = nil
+            let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
+            let yes = ["si", "dale", "ok", "okay", "ya", "hazlo", "muevelos", "yes", "claro", "va"]
+            if words.contains(where: { yes.contains($0) }) && !words.contains("no") {
+                append("Mini Claude", "¡Voy! Los llevo a sus carpetas ✉️ (no cierres Mail mientras tanto)", orange)
+                pet.startMailOrganize(plan) { [weak self] in self?.append("Mini Claude", $0, orange) }
+                return
+            }
+            if words.contains("no") || words.contains("cancela") || words.contains("nada") {
+                append("Mini Claude", "Ok, no muevo ningún correo.", orange); return
+            }
+        }
+
         // Respuesta a "¿los organizo?"
         if let plan = pendingOrganize {
             pendingOrganize = nil
@@ -177,6 +193,14 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             let text = q.drop { $0 != ":" }.dropFirst()
             if text.count > 40 { ask(WebPage.prompt(title: "", url: "(texto pegado)", text: String(text))); return }
         }
+
+        // Organizar correos de Mail (mover o archivar, nunca borrar) y deshacerlo
+        if MailOrganize.isUndoRequest(q) {
+            append("Mini Claude", "Devuelvo los correos a la bandeja de entrada ✉️", orange)
+            pet.startMailUndo { [weak self] in self?.append("Mini Claude", $0, orange) }
+            return
+        }
+        if MailOrganize.isRequest(q) { proposeMail(); return }
 
         // Resumen del día o de la semana (solo lectura)
         if let days = DaySummary.parse(q) { summarizeDay(days); return }
@@ -296,6 +320,54 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 self.pet.say("?", 1.5)
             }
         }
+    }
+
+    // MARK: Organizar correos (paso 8)
+
+    func proposeMail(days: Int = 7) {
+        input.isEnabled = false
+        pet.thinking = true
+        append("Mini Claude", "Reviso tu bandeja de entrada de los últimos \(days) días (solo remitente y asunto)…", orange)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let inbox = MailOrganize.read(days: days)
+            DispatchQueue.main.async {
+                func done() { self.pet.thinking = false; self.input.isEnabled = true; self.panel.makeFirstResponder(self.input) }
+                if !inbox.state.isEmpty { done(); self.append("Mini Claude", inbox.state, orange); self.pet.say("?", 1.5); return }
+                if inbox.messages.isEmpty { done(); self.append("Mini Claude", "Tu bandeja de entrada no tiene correos de los últimos \(days) días ✨", orange); return }
+                Claude.run(MailOrganize.aiPrompt(inbox), system: MailOrganize.aiSystem) { r in
+                    done()
+                    switch r {
+                    case .success(let text):
+                        if let moves = MailOrganize.parseAI(text, inbox: inbox) {
+                            self.showMailPlan(.init(moves: moves, byAI: true, total: inbox.messages.count), note: nil)
+                        } else {
+                            self.showMailPlan(.init(moves: MailOrganize.local(inbox), byAI: false, total: inbox.messages.count),
+                                              note: "No entendí la propuesta de Claude, así que usé reglas simples.")
+                        }
+                    case .failure(let e):
+                        self.showMailPlan(.init(moves: MailOrganize.local(inbox), byAI: false, total: inbox.messages.count),
+                                          note: e.aiUnavailable && !aiEnabled ? nil : "Sin IA esta vez: uso reglas por remitente.")
+                    }
+                }
+            }
+        }
+    }
+
+    func showMailPlan(_ plan: MailOrganize.Plan, note: String?) {
+        var msg = note.map { $0 + "\n" } ?? ""
+        guard !plan.moves.isEmpty else {
+            msg += "Revisé \(plan.total) correo(s) y no encontré ninguno que convenga mover. Tu bandeja está bien así ✨"
+            append("Mini Claude", msg, orange); return
+        }
+        let groups = Dictionary(grouping: plan.moves) { "\($0.to)" + (Set(plan.moves.map(\.account)).count > 1 ? " (\($0.account))" : "") }
+        msg += "De \(plan.total) correo(s) de tu bandeja de entrada, propongo mover \(plan.moves.count):\n"
+        msg += groups.sorted { $0.value.count > $1.value.count }.map { dest, ms in
+            "→ \(dest) (\(ms.count)):\n" + ms.prefix(4).map { "   • " + $0.label }.joined(separator: "\n") + (ms.count > 4 ? "\n   • …y \(ms.count - 4) más" : "")
+        }.joined(separator: "\n")
+        msg += "\nNo borro nada ni marco nada como leído. Se puede deshacer.\n¿Los muevo? Responde \"sí\" o \"no\"."
+        pendingMail = plan
+        append("Mini Claude", msg, orange)
+        pet.say("?", 2)
     }
 
     // MARK: Resumen del día (paso 7)
