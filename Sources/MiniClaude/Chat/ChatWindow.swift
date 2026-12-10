@@ -178,6 +178,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             if text.count > 40 { ask(WebPage.prompt(title: "", url: "(texto pegado)", text: String(text))); return }
         }
 
+        // Buscar por lo que dice adentro ("el PDF donde hablaba del arriendo")
+        if ContentSearch.isRequest(q) { searchContent(q); return }
+
         // Buscar dónde quedó un archivo (se hace aquí mismo, sin llamar a Claude)
         if FileSearch.isRequest(q) {
             input.isEnabled = false
@@ -285,6 +288,46 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             case .failure(let e):
                 self.append("Mini Claude", e.message + (e.aiUnavailable ? "\nSin IA solo puedo corregir la ortografía (\"corrige\")." : ""), .systemRed)
                 self.pet.say("?", 1.5)
+            }
+        }
+    }
+
+    // MARK: Buscar por contenido (paso 4)
+
+    func searchContent(_ q: String) {
+        input.isEnabled = false
+        pet.thinking = true
+        func go(_ query: ContentSearch.Query, note: String?) {
+            guard !query.words.isEmpty else {
+                pet.thinking = false; input.isEnabled = true
+                append("Mini Claude", "¿Qué decía el archivo? Dime alguna palabra que aparezca adentro, por ejemplo: el PDF donde hablaba del arriendo", orange)
+                return
+            }
+            let kindLabel = query.kind.flatMap { k in ContentSearch.kinds.first { $0.uti == k }?.label }
+            append("Mini Claude", (note.map { $0 + "\n" } ?? "") + "Busco dentro de tus archivos: " + query.words.joined(separator: ", ")
+                   + (kindLabel.map { " (solo \($0))" } ?? "") + "…", orange)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let r = ContentSearch.search(query)
+                DispatchQueue.main.async {
+                    if r.hits.isEmpty {
+                        self.pet.thinking = false; self.input.isEnabled = true
+                        self.append("Mini Claude", "No encontré archivos que digan eso. Prueba con otra palabra que recuerdes del texto, o busca por nombre: busca informe", orange)
+                        self.pet.say("?", 1.5)
+                        return
+                    }
+                    if r.anyKind { self.append("Mini Claude", "No encontré ningún \(kindLabel ?? "archivo de ese tipo") con eso, pero en otros tipos de archivo sí:", orange) }
+                    if r.loose { self.append("Mini Claude", "Ninguno tenía todas las palabras; estos tienen al menos una:", orange) }
+                    self.showResults((terms: query.words, hits: r.hits))
+                }
+            }
+        }
+        Claude.run(ContentSearch.aiPrompt(q), system: ContentSearch.aiSystem) { r in
+            switch r {
+            case .success(let text):
+                if let query = ContentSearch.parseAI(text) { go(query, note: nil) }
+                else { go(ContentSearch.localQuery(q), note: nil) }
+            case .failure:
+                go(ContentSearch.localQuery(q), note: aiEnabled ? "(Sin IA esta vez: uso las palabras de tu pregunta.)" : nil)
             }
         }
     }

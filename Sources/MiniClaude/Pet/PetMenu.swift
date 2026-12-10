@@ -159,6 +159,9 @@ extension Pet {
         let find = NSMenuItem(title: "Buscar un archivo… 🔍", action: #selector(searchFromMenu), keyEquivalent: "")
         find.target = self
         menu.addItem(find)
+        let findIn = NSMenuItem(title: "Buscar por contenido… 🔎", action: #selector(contentSearchFromMenu), keyEquivalent: "")
+        findIn.target = self
+        menu.addItem(findIn)
         let tidy = NSMenuItem(title: "Ordenar escritorio 🧹", action: #selector(tidyFromMenu), keyEquivalent: "")
         tidy.target = self; tidy.isEnabled = mood != .clean
         menu.addItem(tidy)
@@ -250,6 +253,13 @@ extension Pet {
         menuOpen = true                                 // el menú bloquea hasta que eliges o lo cierras
         NSMenu.popUpContextMenu(menu, with: e, for: self)
         menuOpen = false
+    }
+
+    @objc func contentSearchFromMenu() {
+        openChat()
+        let s = "busca el archivo donde hablaba de "
+        chat.input.stringValue = s
+        chat.input.currentEditor()?.selectedRange = NSRange(location: (s as NSString).length, length: 0)
     }
 
     @objc func searchFromMenu() {

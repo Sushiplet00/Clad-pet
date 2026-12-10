@@ -37,6 +37,8 @@ enum Unused {
     static func ago(_ d: Date?) -> String {
         guard let d = d else { return "nunca" }
         let days = Int(now().timeIntervalSince(d) / 86_400)
+        if days < 1 { return "hoy" }
+        if days == 1 { return "ayer" }
         if days < 60 { return "hace \(days) días" }
         if days < 730 { return "hace \(days / 30) meses" }
         return "hace \(days / 365) años"
