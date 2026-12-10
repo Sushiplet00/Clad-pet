@@ -10,7 +10,7 @@ DEST=/Applications/MiniClaude.app
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 echo "→ Compilando…"
-swiftc -O MiniClaude.swift -o "$APP/Contents/MacOS/MiniClaude"
+find Sources/MiniClaude -name "*.swift" -print0 | sort -z | xargs -0 swiftc -O -o "$APP/Contents/MacOS/MiniClaude"
 
 echo "→ Ícono…"
 swiftc -O make-icon.swift -o build/make-icon

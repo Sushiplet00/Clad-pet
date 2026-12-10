@@ -1,0 +1,370 @@
+import Cocoa
+
+// MARK: - Chat con Claude Haiku (usa el comando `claude` con tu sesión de Claude Code)
+
+final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
+    unowned let pet: Pet
+    let panel: NSPanel
+    let textView: NSTextView
+    let input: NSTextField
+    var sessionID = UUID().uuidString.lowercased()
+    var started = false
+    var lastQuestion = ""
+    var pendingOffload: Offload.Plan?
+    var pendingCache: [CacheClean.Entry]?
+    var retried = false
+
+    let systemPrompt = """
+    Eres Mini Claude, una pequeña mascota que vive en el escritorio del usuario. \
+    Responde preguntas rápidas de forma breve, clara y amable, en el idioma del usuario. \
+    Usa texto plano, sin tablas ni markdown pesado.
+    """
+
+    init(pet: Pet) {
+        self.pet = pet
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420),
+                        styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        panel.title = "Mini Claude · Haiku"
+        panel.level = .floating
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.minSize = NSSize(width: 260, height: 220)
+
+        let content = panel.contentView!
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 44, width: 360, height: 376))
+        scroll.autoresizingMask = [.width, .height]
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        textView = NSTextView(frame: scroll.bounds)
+        textView.autoresizingMask = [.width]
+        textView.isEditable = false
+        textView.drawsBackground = false
+        textView.textContainerInset = NSSize(width: 10, height: 10)
+        scroll.documentView = textView
+        content.addSubview(scroll)
+
+        input = NSTextField(frame: NSRect(x: 10, y: 10, width: 340, height: 24))
+        input.autoresizingMask = [.width]
+        input.placeholderString = "Pregúntale algo y presiona Enter"
+        input.bezelStyle = .roundedBezel
+        content.addSubview(input)
+
+        super.init()
+        panel.delegate = self
+        textView.delegate = self
+        input.target = self
+        input.action = #selector(send)
+    }
+
+    func show(near p: CGPoint) {
+        let a = (NSScreen.screens.first { $0.frame.contains(p) } ?? NSScreen.main!).visibleFrame
+        let size = panel.frame.size
+        var x = p.x + W
+        if x + size.width > a.maxX { x = p.x - W - size.width }
+        let y = min(max(p.y, a.minY), a.maxY - size.height)
+        panel.setFrameOrigin(NSPoint(x: max(x, a.minX), y: y))
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(input)
+    }
+
+    func append(_ who: String, _ text: String, _ color: NSColor) {
+        let s = NSMutableAttributedString()
+        s.append(NSAttributedString(string: who + "\n", attributes: [
+            .font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: color]))
+        s.append(NSAttributedString(string: text + "\n\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor]))
+        textView.textStorage?.append(s)
+        textView.scrollToEndOfDocument(nil)
+    }
+
+    static func claudePath() -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return ["\(home)/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    @objc func send() {
+        let q = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, input.isEnabled else { return }
+        input.stringValue = ""
+        append("Tú", q, .secondaryLabelColor)
+
+        let f = FileSearch.fold(q)
+        // Respuesta a "¿limpio la caché?"
+        if let entries = pendingCache {
+            pendingCache = nil
+            let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
+            let yes = ["si", "dale", "ok", "okay", "ya", "hazlo", "limpia", "borra", "yes", "claro", "va"]
+            if words.contains(where: { yes.contains($0) }) && !words.contains("no") {
+                append("Mini Claude", "¡Voy! Saco la escoba 🧹", orange)
+                pet.startCacheClean(entries) { [weak self] in self?.append("Mini Claude", $0, orange) }
+                return
+            }
+            if words.contains("no") || words.contains("cancela") || words.contains("nada") {
+                append("Mini Claude", "Ok, no borro nada.", orange); return
+            }
+        }
+        if CacheClean.isRequest(q) { proposeCacheClean(); return }
+
+        // Respuesta a "¿los muevo a la SD?"
+        if let plan = pendingOffload {
+            pendingOffload = nil
+            let yes = ["si", "sí", "dale", "ok", "okay", "ya", "hazlo", "muevelos", "mueve", "yes", "claro", "de una", "va"]
+            let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
+            if words.contains(where: { yes.contains($0) }) && !words.contains("no") {
+                append("Mini Claude", "¡Voy! Los llevo a la tarjeta 📦 (no la desconectes hasta que termine)", orange)
+                pet.startOffload(plan) { [weak self] in self?.append("Mini Claude", $0, orange) }
+                return
+            }
+            if words.contains("no") || words.contains("cancela") || words.contains("nada") {
+                append("Mini Claude", "Ok, no muevo nada.", orange); return
+            }
+        }
+
+        // Archivos pesados a la tarjeta SD
+        if Offload.isUndoRequest(q) {
+            append("Mini Claude", "Voy a buscar tus archivos a la tarjeta 📦", orange)
+            pet.startOffloadUndo { [weak self] in self?.append("Mini Claude", $0, orange) }
+            return
+        }
+        if Offload.isRequest(q) { proposeOffload(q); return }
+
+        // Resumir una página web
+        if WebPage.isRequest(q), let url = WebPage.firstURL(in: q) {
+            input.isEnabled = false
+            pet.thinking = true
+            WebPage.fetch(url) { r in
+                DispatchQueue.main.async {
+                    switch r {
+                    case .success(let page):
+                        self.ask(WebPage.prompt(title: page.title, url: url.absoluteString, text: page.text))
+                    case .failure(let e):
+                        self.finish(ok: false, text: "No pude leer esa página: \(e.localizedDescription)")
+                    }
+                }
+            }
+            return
+        }
+        if f.hasPrefix("resume:") || f.hasPrefix("resumen:") || f.hasPrefix("resume este texto") {
+            let text = q.drop { $0 != ":" }.dropFirst()
+            if text.count > 40 { ask(WebPage.prompt(title: "", url: "(texto pegado)", text: String(text))); return }
+        }
+
+        // Buscar dónde quedó un archivo (se hace aquí mismo, sin llamar a Claude)
+        if FileSearch.isRequest(q) {
+            input.isEnabled = false
+            pet.thinking = true
+            DispatchQueue.global().async {
+                let r = FileSearch.search(q)
+                DispatchQueue.main.async { self.showResults(r) }
+            }
+            return
+        }
+
+        // Pedidos para ordenar o deshacer el orden del escritorio se hacen aquí mismo, sin llamar a Claude
+        let s = q.lowercased().folding(options: .diacriticInsensitive, locale: nil)
+        // Colores de las carpetas
+        if s.contains("carpeta") && (s.contains("color") || s.contains("pinta")) {
+            if s.contains("quita") || s.contains("deshac") || s.contains("deshaz") || s.contains("saca") || s.contains("borra") {
+                append("Mini Claude", pet.undoPaint(), orange); return
+            }
+            append("Mini Claude", "¡Voy! Saco el pincel 🎨", orange)
+            pet.startPaint { [weak self] in self?.append("Mini Claude", $0, orange) }
+            return
+        }
+        if s.contains("escritorio") || s.contains("desktop") {
+            if s.contains("deshac") || s.contains("deshaz") || s.contains("revert") {
+                append("Mini Claude", pet.undoTidy(), orange); return
+            }
+            if s.contains("orden") || s.contains("limpi") || s.contains("organiz") {
+                append("Mini Claude", "¡Voy! Saco la escoba 🧹", orange)
+                pet.startTidy { [weak self] in self?.append("Mini Claude", $0, orange) }
+                return
+            }
+        }
+
+        ask(q)
+    }
+
+    /// Le manda la pregunta a Claude Haiku por el comando `claude`
+    func ask(_ q: String) {
+        guard let claude = ChatWindow.claudePath() else {
+            append("Mini Claude", "No encontré el comando `claude`. Instala Claude Code para chatear.", .systemRed)
+            return
+        }
+        input.isEnabled = false
+        pet.thinking = true
+        lastQuestion = q
+
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: claude)
+        p.arguments = ["-p", "--model", "haiku", "--tools", "", "--strict-mcp-config",
+                       "--setting-sources", "", "--system-prompt", systemPrompt]
+            + (started ? ["--resume", sessionID] : ["--session-id", sessionID])
+        p.currentDirectoryURL = Tidy.logURL.deletingLastPathComponent()
+        let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
+        p.standardInput = inPipe; p.standardOutput = outPipe; p.standardError = errPipe
+
+        do { try p.run() } catch {
+            finish(ok: false, text: "No pude abrir `claude`: \(error.localizedDescription)")
+            return
+        }
+        inPipe.fileHandleForWriting.write(q.data(using: .utf8)!)
+        try? inPipe.fileHandleForWriting.close()
+
+        DispatchQueue.global().async {
+            let out = String(data: outPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            let err = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            p.waitUntilExit()
+            let ok = p.terminationStatus == 0
+            let text = (ok ? out : err + "\n" + out).trimmingCharacters(in: .whitespacesAndNewlines)
+            DispatchQueue.main.async { self.finish(ok: ok, text: text) }
+        }
+    }
+
+    func finish(ok: Bool, text: String) {
+        pet.thinking = false
+        input.isEnabled = true
+        panel.makeFirstResponder(input)
+        if !ok && !started && !retried && text.lowercased().contains("already in use") {
+            // la sesión ya existe (un intento anterior la creó aunque falló): la retomamos y reintentamos
+            started = true; retried = true
+            ask(lastQuestion)
+            return
+        }
+        retried = false
+        if ok {
+            started = true
+            append("Claude", text.isEmpty ? "(sin respuesta)" : text, orange)
+            pet.say("♥", 1.2)
+        } else {
+            var msg = text.isEmpty ? "Algo falló al llamar a Claude." : text
+            if msg.lowercased().contains("login") || msg.lowercased().contains("authenticate") {
+                msg += "\n\nAbre la Terminal y corre:  claude auth login"
+            }
+            append("Mini Claude", msg, .systemRed)
+            pet.say("?", 1.5)
+        }
+    }
+
+    /// Mide la caché y pregunta antes de borrar
+    func proposeCacheClean() {
+        input.isEnabled = false
+        pet.thinking = true
+        append("Mini Claude", "Reviso cuánta caché tienes…", orange)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = CacheClean.plan()
+            DispatchQueue.main.async {
+                self.pet.thinking = false
+                self.input.isEnabled = true
+                self.panel.makeFirstResponder(self.input)
+                let total = r.clean.reduce(Int64(0)) { $0 + $1.size }
+                guard !r.clean.isEmpty else {
+                    self.append("Mini Claude", "Tu caché ya está casi vacía, no hay nada que valga la pena limpiar ✨", orange); return
+                }
+                var msg = "Puedo liberar unos \(Offload.human(total)) de caché de \(r.clean.count) app(s):\n"
+                msg += r.clean.prefix(10).map { "• \($0.name) — \(Offload.human($0.size))" }.joined(separator: "\n")
+                if r.clean.count > 10 { msg += "\n• …y \(r.clean.count - 10) más" }
+                if !r.skipped.isEmpty {
+                    let apps = Array(Set(r.skipped.map { $0.app })).sorted()
+                    let sk = r.skipped.reduce(Int64(0)) { $0 + $1.size }
+                    msg += "\n\nNo toco la de apps abiertas (\(Offload.human(sk))): " + apps.prefix(6).joined(separator: ", ") + (apps.count > 6 ? "…" : "") + ". Ciérralas y pídemelo de nuevo si quieres limpiarla también."
+                }
+                msg += "\n\nSe borra para siempre (no va a la papelera), pero es seguro: son archivos temporales que las apps vuelven a crear. La caché de macOS no la toco.\n¿La limpio? Responde \"sí\" o \"no\"."
+                self.pendingCache = r.clean
+                self.append("Mini Claude", msg, orange)
+                self.pet.say("?", 2)
+            }
+        }
+    }
+
+    /// Busca los archivos pesados y pregunta antes de mover nada
+    func proposeOffload(_ q: String) {
+        if let t = Offload.parseThreshold(q) { Offload.threshold = max(t, 10_000_000) }
+        input.isEnabled = false
+        pet.thinking = true
+        append("Mini Claude", "Reviso Escritorio, Descargas, Documentos y Películas buscando archivos de más de \(Offload.human(Offload.threshold))…", orange)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = Offload.plan()
+            DispatchQueue.main.async {
+                self.pet.thinking = false
+                self.input.isEnabled = true
+                self.panel.makeFirstResponder(self.input)
+                switch r {
+                case .failure(.msg(let msg)):
+                    self.append("Mini Claude", msg, orange); self.pet.say("?", 1.5)
+                case .success(let plan):
+                    var msg = ""
+                    if plan.items.isEmpty {
+                        msg = "No encontré archivos de más de \(Offload.human(plan.threshold)) que quepan en \"\(plan.cardName)\" (libre: \(Offload.human(plan.free)))."
+                        if !plan.tooBig.isEmpty { msg += "\n\(plan.tooBig.count) no caben o pesan 4 GB o más y la tarjeta está en formato FAT32, que no los acepta." }
+                        msg += "\nPuedes probar con otro tamaño, por ejemplo: \"manda a la SD lo de más de 200 MB\"."
+                        self.append("Mini Claude", msg, orange); return
+                    }
+                    let total = plan.items.reduce(Int64(0)) { $0 + $1.size }
+                    msg = "Encontré \(plan.items.count) archivo(s) pesados (\(Offload.human(total)) en total). La tarjeta \"\(plan.cardName)\" tiene \(Offload.human(plan.free)) libres.\n"
+                    msg += plan.items.prefix(12).map { "• \($0.url.lastPathComponent) — \(Offload.human($0.size)) (\($0.root))" }.joined(separator: "\n")
+                    if plan.items.count > 12 { msg += "\n• …y \(plan.items.count - 12) más" }
+                    if !plan.tooBig.isEmpty { msg += "\n(\(plan.tooBig.count) los dejo: no caben o pesan 4 GB o más y la tarjeta es FAT32)" }
+                    msg += "\n\nLos copio a la carpeta \"Mini Claude\" de la tarjeta, reviso que queden enteros y recién ahí los borro del Mac. Se puede deshacer.\n¿Los muevo? Responde \"sí\" o \"no\"."
+                    self.pendingOffload = plan
+                    self.append("Mini Claude", msg, orange)
+                    self.pet.say("?", 2)
+                }
+            }
+        }
+    }
+
+    func showResults(_ r: (terms: [String], hits: [FileSearch.Hit])) {
+        pet.thinking = false
+        input.isEnabled = true
+        panel.makeFirstResponder(input)
+        if r.terms.isEmpty {
+            append("Mini Claude", "¿Qué archivo busco? Escríbeme parte del nombre, por ejemplo: busca informe", orange)
+            return
+        }
+        if r.hits.isEmpty {
+            append("Mini Claude", "No encontré nada que se llame \"\(r.terms.joined(separator: " "))\". Prueba con otra parte del nombre.", orange)
+            pet.say("?", 1.5)
+            return
+        }
+        let body = NSMutableAttributedString()
+        let normal: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor]
+        let dim: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor]
+        body.append(NSAttributedString(string: r.hits.count == 1 ? "Lo encontré (haz clic para verlo en el Finder):\n"
+                                                                 : "Encontré \(r.hits.count) (haz clic para verlos en el Finder):\n",
+                                       attributes: normal))
+        for h in r.hits {
+            body.append(NSAttributedString(string: "• ", attributes: normal))
+            var link = normal
+            link[.link] = h.url
+            body.append(NSAttributedString(string: h.url.lastPathComponent, attributes: link))
+            var line = "\n   en " + FileSearch.pretty(h.url.deletingLastPathComponent())
+            if let note = h.note { line += " — " + note }
+            body.append(NSAttributedString(string: line + "\n", attributes: dim))
+        }
+        let who = NSAttributedString(string: "Mini Claude\n", attributes: [
+            .font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: orange])
+        textView.textStorage?.append(who)
+        textView.textStorage?.append(body)
+        textView.textStorage?.append(NSAttributedString(string: "\n"))
+        textView.scrollToEndOfDocument(nil)
+        pet.say("!", 1.2)
+    }
+
+    /// Clic en un resultado: abre el Finder con el archivo seleccionado
+    func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+        guard let url = link as? URL, url.isFileURL else { return false }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+        return true
+    }
+
+    // Al cerrar la ventana empieza una conversación nueva la próxima vez
+    func windowWillClose(_ notification: Notification) {
+        sessionID = UUID().uuidString.lowercased()
+        started = false
+        textView.string = ""
+    }
+}

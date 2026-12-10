@@ -1,0 +1,450 @@
+import Cocoa
+
+// MARK: - La mascota
+
+final class Pet: NSView {
+    unowned let win: NSWindow
+    var center: CGPoint                         // punto entre los pies, en coordenadas de pantalla
+    var target: CGPoint
+    var mood: Mood = .lounge
+    var activity: Activity = .walking
+    var activityUntil: CFTimeInterval = 0
+    var corner = CGPoint.zero
+    var media: Media = .none
+    var napping: Bool { mood == .lounge && activity == .nap }
+    var onPhone: Bool { mood == .lounge && activity == .phone && media != .music }
+    var reading: Bool { mood == .lounge && activity == .book && media != .music }
+    var lastInteraction = CACurrentMediaTime()
+    var webLevel: CGFloat = 0                  // 0 = sin tela de araña, 1 = tela completa con araña
+    var until: CFTimeInterval = 0
+    var restUntil: CFTimeInterval = 0
+    var t: CFTimeInterval = 0
+    var look = (x: 0, y: 0)
+    var lastMouse = NSEvent.mouseLocation
+    var lastMouseMove = CACurrentMediaTime()
+    var bubble: String?
+    let bubbleWin = BubbleWindow()
+
+    /// Coloca el globo sobre la cabeza (sigue los saltos)
+    func updateBubble() {
+        let head = 14 * U + (hop / U).rounded() * U - (sitting ? 2 * U : 0)
+        bubbleWin.update(text: bubble, headTop: CGPoint(x: center.x, y: center.y + head))
+    }
+    var bubbleUntil: CFTimeInterval = 0
+    var hop: CGFloat = 0, hopV: CGFloat = 0
+    var walking = false, sitting = false
+    var dragOffset = CGPoint.zero
+    var dragged = false
+    var thinking = false
+    var nextMediaCheck: CFTimeInterval = 0, nextBeat: CFTimeInterval = 0, nextChatter: CFTimeInterval = 0
+    var audioOnSecs = 0, audioOffSecs = 0, soundOn = false
+    lazy var chat = ChatWindow(pet: self)
+    var menuOpen = false
+    var sleepMode = false                          // modo dormir: no reacciona a nada hasta un clic izquierdo
+    var sleepStart: CFTimeInterval = 0
+    var justWoke = false
+    var cameraStart: CFTimeInterval = -10          // cuándo sacó la cámara
+    var camera: Bool { t - cameraStart < 2.2 }
+
+    /// ¡Captura de pantalla! Saca la cámara, apunta y dispara el flash
+    func snap() {
+        guard mood != .clean && mood != .held && !sleepMode else { return }
+        cameraStart = CACurrentMediaTime(); hopV = 4
+        t = cameraStart
+        lastInteraction = cameraStart
+        if napping { activity = .phone; activityUntil = cameraStart + 20 }   // la captura lo despierta
+    }
+    enum Tool { case broom, brush, box, trash }
+    var tool: Tool = .broom
+    var paintColor = orange                        // color que lleva el pincel
+    var workQueue: [() -> Void] = []               // un paso por archivo o carpeta, mientras barre o pinta
+    var onWorkFinished: ((CFTimeInterval) -> Void)?
+    var tidyDone: [Move] = [], tidyFailed = 0
+    var painted: [Paint.Change] = [], paintedNames: [String] = []
+    var nextTidyStep: CFTimeInterval = 0, tidyUntil: CFTimeInterval = 0, tidyInterval = 0.2
+    var tidyOrigin = CGPoint.zero, sweepDir: CGFloat = 1
+    var onTidyDone: ((String) -> Void)?
+
+    /// Saca la escoba y ordena ~/Desktop en carpetas por tipo
+    func startTidy(in folders: [URL]? = nil, done: @escaping (String) -> Void) {
+        guard mood != .clean else { return }
+        if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
+        var moves: [Move] = []
+        let where_ = folders.map { $0.count == 1 ? "\"\($0[0].lastPathComponent)\"" : "esas carpetas" } ?? "tu escritorio"
+        do {
+            if let fs = folders { for f in fs { moves += try Tidy.plan(in: f) } } else { moves = try Tidy.plan() }
+        } catch {
+            say("?", 1.5); done("No pude leer \(where_): \(error.localizedDescription)"); return
+        }
+        if moves.isEmpty { say("✨", 1.5); done("\(where_.prefix(1).uppercased() + where_.dropFirst()) ya está ordenado ✨ (no hay archivos sueltos)."); return }
+        tidyDone = []; tidyFailed = 0
+        workQueue = moves.map { m in { [unowned self] in
+            if Tidy.perform(m) { self.tidyDone.append(m) } else { self.tidyFailed += 1 }
+        } }
+        onWorkFinished = { [unowned self] now in self.finishTidy(now) }
+        startWork(.broom, steps: moves.count)
+        say("🧹", 1.5); onTidyDone = done
+    }
+
+    /// Empieza a trabajar (barrer o pintar) de un lado a otro, un paso cada tanto
+    func startWork(_ t: Tool, steps: Int) {
+        tool = t
+        tidyInterval = min(0.5, max(0.05, 6.0 / Double(max(steps, 1))))
+        let now = CACurrentMediaTime()
+        nextTidyStep = now + 0.8
+        tidyUntil = now + max(3.0, 0.8 + tidyInterval * Double(steps) + 0.5)
+        tidyOrigin = center; sweepDir = 1
+        mood = .clean
+    }
+
+    /// Saca el pincel y le pone etiqueta de color a cada carpeta del escritorio según lo que tiene
+    func startPaint(done: @escaping (String) -> Void) {
+        guard mood != .clean else { return }
+        if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
+        let plan: (jobs: [Paint.Job], skipped: Int)
+        do { plan = try Paint.plan() } catch {
+            say("?", 1.5); done("No pude leer tu escritorio: \(error.localizedDescription)"); return
+        }
+        if plan.jobs.isEmpty {
+            say("?", 1.5)
+            done(plan.skipped > 0 ? "Revisé \(plan.skipped) carpeta(s), pero todas tienen cosas muy mezcladas, así que no les puse color."
+                                  : "No hay carpetas en tu escritorio para pintar.")
+            return
+        }
+        painted = []; paintedNames = []
+        workQueue = plan.jobs.map { job in { [unowned self] in
+            if let c = Paint.palette[job.kind] { self.paintColor = c.color }
+            if let ch = Paint.apply(job) {
+                self.painted.append(ch)
+                self.paintedNames.append("\(job.url.lastPathComponent) → \(Paint.palette[job.kind]!.name.lowercased())")
+            }
+        } }
+        onWorkFinished = { [unowned self] now in
+            Paint.saveLog(self.painted)
+            var msg = "¡Listo! Pinté \(self.painted.count) carpeta(s):\n" + self.paintedNames.map { "• " + $0 }.joined(separator: "\n")
+            if plan.skipped > 0 { msg += "\n\(plan.skipped) carpeta(s) tienen cosas muy mezcladas y las dejé sin color." }
+            msg += "\nPara quitarlos: clic derecho → Quitar colores (o escríbeme \"quita los colores de las carpetas\")."
+            self.mood = .happy; self.until = now + 1.5; self.hopV = 5; self.say("✨", 2)
+            done(msg)
+        }
+        paintColor = Paint.palette[plan.jobs[0].kind]?.color ?? orange
+        startWork(.brush, steps: plan.jobs.count)
+        say("🎨", 1.5)
+    }
+
+    /// Trabajo pesado (copiar a la SD) en segundo plano mientras él camina cargando una caja
+    func startBackground(_ t: Tool, _ emoji: String, work: @escaping () -> String, done: @escaping (String) -> Void) {
+        tool = t
+        workQueue = []
+        tidyOrigin = center; sweepDir = 1
+        tidyUntil = .infinity
+        mood = .clean
+        say(emoji, 1.5)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let msg = work()
+            DispatchQueue.main.async {
+                self.onWorkFinished = { [unowned self] now in
+                    self.mood = .happy; self.until = now + 1.5; self.hopV = 5; self.say("✨", 2)
+                    done(msg)
+                }
+                self.tidyUntil = 0
+            }
+        }
+    }
+
+    /// Mueve los archivos del plan a la tarjeta, uno por uno
+    func startOffload(_ plan: Offload.Plan, done: @escaping (String) -> Void) {
+        if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
+        guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
+        let total = plan.items.count
+        startBackground(.box, "📦", work: {
+            var moved: [Move] = [], failed: [String] = [], bytes: Int64 = 0
+            for (n, i) in plan.items.enumerated() {
+                DispatchQueue.main.async { self.say("📦 \(n + 1)/\(total)", 30) }
+                if let m = Offload.move(i, card: plan.card) { moved.append(m); bytes += i.size; Offload.saveLog([m]) }
+                else { failed.append(i.url.lastPathComponent) }
+            }
+            var msg = "¡Listo! Mandé \(moved.count) archivo(s) a \"\(plan.cardName)\" y liberé \(Offload.human(bytes)) en tu Mac.\nQuedaron en la carpeta \"Mini Claude\" de la tarjeta, ordenados por la carpeta de donde venían."
+            if !failed.isEmpty { msg += "\nNo pude mover \(failed.count) (los dejé donde estaban): " + failed.prefix(5).joined(separator: ", ") }
+            msg += "\nPara traerlos de vuelta (con la tarjeta conectada): clic derecho → Traer de vuelta de la SD."
+            return msg
+        }, done: done)
+    }
+
+    func startCacheClean(_ entries: [CacheClean.Entry], done: @escaping (String) -> Void) {
+        if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
+        guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
+        startBackground(.broom, "🧹", work: {
+            let r = CacheClean.run(entries)
+            var msg = "¡Listo! Limpié la caché de \(entries.count) app(s) y liberé \(Offload.human(r.freed))."
+            if r.failed > 0 { msg += " \(r.failed) archivo(s) estaban protegidos por macOS y los dejé." }
+            msg += "\nLas apps la vuelven a crear de a poco cuando la necesitan, así que es normal que la próxima vez abran un poquito más lento."
+            return msg
+        }, done: done)
+    }
+
+    func startOffloadUndo(done: @escaping (String) -> Void) {
+        if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
+        guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
+        guard Offload.canUndo else { done("No hay archivos míos en la tarjeta para traer de vuelta."); return }
+        startBackground(.box, "📦", work: {
+            let r = Offload.undo { n in DispatchQueue.main.async { self.say("📦 \(n)", 30) } }
+            var msg = "Traje de vuelta \(r.ok) archivo(s) a su lugar."
+            if r.missing > 0 { msg += " \(r.missing) no los encontré en la tarjeta (¿está conectada?); lo intento de nuevo cuando me lo pidas." }
+            if r.failed > 0 { msg += " \(r.failed) no se pudieron copiar." }
+            return msg
+        }, done: done)
+    }
+
+    func undoPaint() -> String {
+        let n = Paint.undo()
+        say("↩️", 1.5); hopV = 4
+        return n > 0 ? "Les quité los colores a \(n) carpeta(s); quedaron con las etiquetas que tenían antes."
+                     : "No hay colores míos que quitar."
+    }
+
+    func finishTidy(_ now: CFTimeInterval) {
+        Tidy.saveLog(tidyDone)
+        let folders = Set(tidyDone.map { URL(fileURLWithPath: $0.to).deletingLastPathComponent().lastPathComponent })
+        var msg = "¡Listo! Ordené \(tidyDone.count) archivo(s) en: \(folders.sorted().joined(separator: ", "))."
+        if tidyFailed > 0 { msg += " \(tidyFailed) no se pudieron mover." }
+        msg += "\nSi no te gusta: clic derecho → Deshacer último orden."
+        mood = .happy; until = now + 1.5; hopV = 5; say("✨", 2)
+        onTidyDone?(msg); onTidyDone = nil
+    }
+
+    func undoTidy() -> String {
+        let r = Tidy.undo()
+        say("↩️", 1.5); hopV = 4
+        var msg = "Devolví \(r.ok) archivo(s) a su lugar."
+        if r.failed > 0 { msg += " \(r.failed) no se pudieron devolver (quizás los moviste o borraste)." }
+        return msg
+    }
+
+    init(window: NSWindow, start: CGPoint) {
+        win = window; center = start; target = start
+        super.init(frame: NSRect(x: 0, y: 0, width: W, height: H))
+        registerForDraggedTypes([.fileURL])
+        enterLounge()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Se va a la esquina inferior más cercana a descansar
+    func enterLounge() {
+        mood = .lounge; activity = .walking
+        let a = area()
+        corner = CGPoint(x: center.x < a.midX ? a.minX + W / 2 + 6 : a.maxX - W / 2 - 6, y: a.minY)
+    }
+
+    // MARK: Lógica
+
+    func area() -> NSRect {
+        (NSScreen.screens.first { $0.frame.contains(center) } ?? NSScreen.main!).visibleFrame
+    }
+
+    func pickTarget() {
+        let a = area()
+        target = CGPoint(x: .random(in: a.minX + W ... a.maxX - W),
+                         y: .random(in: a.minY ... a.maxY - H))
+    }
+
+    func clamp() {
+        let a = area()
+        center.x = min(max(center.x, a.minX + W / 2), a.maxX - W / 2)
+        center.y = min(max(center.y, a.minY), a.maxY - H)
+    }
+
+    func say(_ s: String, _ secs: Double) {
+        bubble = s; bubbleUntil = CACurrentMediaTime() + secs
+    }
+
+    func checkMedia(_ now: CFTimeInterval) {
+        guard now > nextMediaCheck else { return }
+        nextMediaCheck = now + 1
+        // Pide 2 s seguidos de audio para empezar y 3 s de silencio para parar (ignora sonidos del sistema)
+        if audioPlaying() { audioOnSecs += 1; audioOffSecs = 0 } else { audioOffSecs += 1; audioOnSecs = 0 }
+        if audioOnSecs >= 2 { soundOn = true }
+        if audioOffSecs >= 3 { soundOn = false }
+        let new: Media = !soundOn ? .none : (videoPlaying() ? .video : .music)
+        if new != media {
+            media = new
+            switch new {
+            case .music: say("🎧", 1.5)
+            case .video: say("🍿", 2)
+            case .none: break
+            }
+        }
+    }
+
+    @objc func tick() {
+        let now = CACurrentMediaTime(); t = now
+        let dt: CGFloat = 1.0 / 60
+        let m = NSEvent.mouseLocation
+        let mSpeed = hypot(m.x - lastMouse.x, m.y - lastMouse.y) / dt
+        if mSpeed > 5 { lastMouseMove = now }
+        lastMouse = m
+        checkMedia(now)
+
+        let body = CGPoint(x: center.x, y: center.y + 7 * U)
+        let dx = m.x - body.x, dy = m.y - body.y, d = hypot(dx, dy)
+        look = (dx > 15 ? 1 : dx < -15 ? -1 : 0, dy > 15 ? 1 : dy < -15 ? -1 : 0)
+
+        // ¿Estás arrastrando archivos? (el portapapeles de arrastre cambia cuando empieza un arrastre)
+        let pressed = NSEvent.pressedMouseButtons & 1 != 0
+        let dragPB = NSPasteboard(name: .drag)
+        if pressed && !wasPressed { pressCount = dragPB.changeCount }
+        if pressed && mood != .held && !sleepMode && mood != .clean && dragPB.changeCount != pressCount
+            && dragPB.types?.contains(.fileURL) == true {
+            if !catching { catching = true; if d < 400 { say("🙌", 2) } }
+        } else if !pressed {
+            catching = false
+        }
+        wasPressed = pressed
+
+        // Modo dormir: se queda quieto y dormido, sin reaccionar al cursor, la música ni nada más
+        if sleepMode {
+            sitting = true; walking = false
+            hop += hopV; hopV -= 0.5
+            if hop <= 0 { hop = 0; hopV = 0 }
+            if now - sleepStart > 1.5 { say(Int(now) % 2 == 0 ? "z" : "zZ", 1) }
+            webLevel = CGFloat(min(max((now - lastInteraction - 120) / 180, 0), 1))
+            win.setFrameOrigin(NSPoint(x: center.x - W / 2, y: center.y))
+            if bubble != nil && now > bubbleUntil { bubble = nil }
+            updateBubble()
+            let bodyRect = NSRect(x: center.x - W / 2, y: center.y, width: W, height: 12 * U)
+            win.ignoresMouseEvents = !bodyRect.contains(m)          // solo se puede hacer clic sobre él
+            needsDisplay = true
+            return
+        }
+
+        // Cambios de ánimo
+        if mood != .held && mood != .clean {
+            if (mood == .scared || mood == .happy) && now > until { enterLounge() }
+            if media == .video && (mood == .lounge || mood == .chase) { mood = .watch }
+            if media != .video && mood == .watch { enterLounge() }
+            if mood == .lounge || mood == .chase {
+                if d < 70 && mSpeed > 2500 && !napping { mood = .scared; until = now + 1.2; hopV = 5; say("!!", 1.2) }
+                else if d < reactRadius {
+                    if napping { hopV = 4; say("!", 1) }     // lo despiertas al acercarte
+                    mood = .chase
+                } else if mood == .chase { enterLounge() }
+            }
+        }
+
+        // Tela de araña: empieza a los 2 min sin interacción y se completa a los 5 min
+        if mood == .chase || mood == .held || mood == .clean || thinking {
+            if webLevel > 0.3 { say("¡uf!", 1.2); hopV = 5 }   // se sacude la tela
+            lastInteraction = now
+        }
+        webLevel = CGFloat(min(max((now - lastInteraction - 120) / 180, 0), 1))
+
+        // Movimiento
+        var goal: CGPoint?
+        var speed: CGFloat = 0
+        sitting = false
+        switch mood {
+        case .lounge:
+            if activity == .walking {
+                if hypot(corner.x - center.x, corner.y - center.y) > 3 { goal = corner; speed = 70 }
+                else {
+                    activity = Bool.random() ? .phone : .book
+                    activityUntil = now + .random(in: 20...45)
+                    say(activity == .book ? "📖" : "📱", 1.2)
+                }
+            } else {
+                // Va cambiando entre el celular, un libro y una siesta
+                if now > activityUntil {
+                    activity = [Activity.phone, .book, .nap].filter { $0 != activity }.randomElement()!
+                    activityUntil = now + (activity == .nap ? .random(in: 20...60) : .random(in: 20...45))
+                }
+                let canNap = media == .none && !thinking
+                if activity == .nap && !canNap { activity = Bool.random() ? .phone : .book; activityUntil = now + 30 }
+                if activity != .nap && canNap && now - lastMouseMove > 45 { activity = .nap; activityUntil = now + 60 }
+                sitting = true                     // con música se sienta a disfrutarla con audífonos
+                if onPhone { look = (0, 0) }       // mira el celular por encima
+                if reading { look = (Int(now * 1.5) % 3 - 1, 0) }    // los ojos recorren las líneas por encima del libro
+            }
+        case .chase:
+            if d > 45 { goal = CGPoint(x: m.x, y: m.y - 7 * U); speed = min(220, 70 + d) }
+        case .scared:
+            if d > 1 { goal = CGPoint(x: center.x - dx / d * 250, y: center.y - dy / d * 250) }
+            speed = 380
+        case .watch:
+            // Se va a la esquina inferior derecha y se sienta a mirar la pantalla
+            let a = area()
+            let spot = CGPoint(x: a.maxX - W, y: a.minY)
+            if hypot(spot.x - center.x, spot.y - center.y) > 3 { goal = spot; speed = 90 }
+            else { sitting = true; look = (-1, 1) }
+        case .clean:
+            // Barre de un lado a otro mientras va moviendo los archivos uno por uno
+            let a = area()
+            let tx = min(max(tidyOrigin.x + sweepDir * 70, a.minX + W / 2), a.maxX - W / 2)
+            if abs(tx - center.x) < 3 { sweepDir = -sweepDir }
+            goal = CGPoint(x: tx, y: tidyOrigin.y); speed = 55
+            look = (Int(sweepDir), -1)
+            if !workQueue.isEmpty && now > nextTidyStep {
+                workQueue.removeFirst()()
+                nextTidyStep = now + tidyInterval
+            }
+            if workQueue.isEmpty && now > tidyUntil {
+                let finish = onWorkFinished
+                onWorkFinished = nil
+                finish?(now)
+            }
+        default: break
+        }
+        // Mientras le preguntas algo, se sienta donde está y "busca" en su laptop
+        if thinking && mood != .held && mood != .scared {
+            goal = nil; sitting = true
+            look = (Int(now * 3) % 3 - 1, 0)
+        }
+        if camera && mood != .held { goal = nil }      // se queda quieto para la foto
+        if catching { goal = nil; sitting = false }    // se queda quieto con los brazos arriba para recibirlo
+        if menuOpen { goal = nil }                     // quieto mientras eliges una opción del menú
+        if camera && now - cameraStart > 0.9 && now - cameraStart < 1.0 { say("¡click!", 1.2) }
+        walking = false
+        if let g = goal {
+            let gx = g.x - center.x, gy = g.y - center.y, gd = hypot(gx, gy)
+            if gd > 1 {
+                let s = min(speed * dt, gd)
+                center.x += gx / gd * s; center.y += gy / gd * s
+                walking = true
+            }
+        }
+        if mood != .held { clamp() }
+
+        hop += hopV; hopV -= 0.5
+        if hop <= 0 { hop = 0; hopV = 0 }
+
+        // Globos
+        if thinking { say("🔍" + String(repeating: ".", count: Int(now * 3) % 3 + 1), 1) }
+        else if napping { say(Int(now) % 2 == 0 ? "z" : "zZ", 1) }
+        else if bubble == nil && now > nextChatter {
+            if media == .music { say(Bool.random() ? "♪" : "♫", 1.2); nextChatter = now + 3 }
+            else if media == .video && sitting { say("🍿", 2); nextChatter = now + 12 }
+            else if onPhone && sitting {
+                say(["jaja", "👀", "😮", "lol", "♥"].randomElement()!, 1.2)
+                nextChatter = now + .random(in: 8...16)
+            }
+            else if reading && sitting {
+                say(["hmm", "📖", "ooh", "!"].randomElement()!, 1.2)
+                nextChatter = now + .random(in: 10...18)
+            }
+        }
+        if bubble != nil && now > bubbleUntil { bubble = nil }
+
+        win.setFrameOrigin(NSPoint(x: center.x - W / 2, y: center.y))
+        updateBubble()
+        // Los clics atraviesan la ventana salvo cuando el cursor está sobre el cuerpo
+        let bodyRect = NSRect(x: center.x - W / 2, y: center.y, width: W, height: 12 * U)
+        win.ignoresMouseEvents = mood != .held && !bodyRect.contains(m) && !(catching && win.frame.contains(m))
+        needsDisplay = true
+    }
+
+    var onSleepChange: ((Bool) -> Void)?
+
+    // Arrastrar cosas hacia él
+    var catching = false                           // estás arrastrando archivos por la pantalla
+    var pressCount = 0, wasPressed = false
+    var lastTrashed: [(from: URL, to: URL)] = []
+}
