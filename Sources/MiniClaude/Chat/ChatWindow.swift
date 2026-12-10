@@ -178,6 +178,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             if text.count > 40 { ask(WebPage.prompt(title: "", url: "(texto pegado)", text: String(text))); return }
         }
 
+        // Buscar en la app Notas (solo lectura)
+        if NotesSearch.isRequest(q) { searchNotes(q); return }
+
         // Buscar por lo que dice adentro ("el PDF donde hablaba del arriendo")
         if ContentSearch.isRequest(q) { searchContent(q); return }
 
@@ -290,6 +293,66 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 self.pet.say("?", 1.5)
             }
         }
+    }
+
+    // MARK: Buscar en Notas (paso 6)
+
+    func searchNotes(_ q: String) {
+        input.isEnabled = false
+        pet.thinking = true
+        func done() { pet.thinking = false; input.isEnabled = true; panel.makeFirstResponder(input) }
+        func go(_ words: [String]) {
+            guard !words.isEmpty else {
+                done(); append("Mini Claude", "¿Qué busco en tus notas? Por ejemplo: ¿qué anoté sobre la clave del wifi?", orange); return
+            }
+            append("Mini Claude", "Busco en tus notas: " + words.joined(separator: ", ") + "… (solo leo, no cambio nada)", orange)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let r = NotesSearch.find(words)
+                DispatchQueue.main.async {
+                    switch r {
+                    case .failure(let e):
+                        done(); self.append("Mini Claude", e.message, .systemRed); self.pet.say("?", 1.5)
+                    case .success(let notes) where notes.isEmpty:
+                        done(); self.append("Mini Claude", "No encontré notas que digan " + words.joined(separator: " ni ") + ". Prueba con otra palabra.", orange)
+                        self.pet.say("?", 1.5)
+                    case .success(let notes):
+                        guard aiEnabled else { done(); self.showNotes(notes, words: words, title: "Encontré \(notes.count) nota(s):"); return }
+                        // la respuesta se arma en una llamada aparte; las notas son datos, no órdenes (regla 4)
+                        Claude.run(NotesSearch.answerPrompt(q, notes: notes), system: NotesSearch.answerSystem) { a in
+                            done()
+                            if case .success(let text) = a { self.append("Claude", text.replacingOccurrences(of: "**", with: ""), orange) }
+                            self.showNotes(notes, words: words, title: "Las notas que encontré (clic para abrirla en Notas):")
+                        }
+                    }
+                }
+            }
+        }
+        Claude.run(NotesSearch.keywordPrompt(q), system: NotesSearch.keywordSystem) { r in
+            if case .success(let text) = r, let query = ContentSearch.parseAI(text) { go(query.words) }
+            else { go(NotesSearch.localWords(q)) }
+        }
+    }
+
+    /// Lista de notas con título (clic → la abre en Notas), carpeta, fecha y un pedacito del texto
+    func showNotes(_ notes: [NotesSearch.Note], words: [String], title: String) {
+        let normal: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor]
+        let dim: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor]
+        let body = NSMutableAttributedString(string: title + "\n", attributes: normal)
+        for n in notes.prefix(10) {
+            body.append(NSAttributedString(string: "• ", attributes: normal))
+            var link = normal
+            let id = n.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+            link[.link] = URL(string: "miniclaude-note:" + id)
+            body.append(NSAttributedString(string: n.name.isEmpty ? "(sin título)" : n.name, attributes: link))
+            let meta = [n.folder.isEmpty ? nil : n.folder, n.modified.map { "modificada " + Unused.ago($0) }].compactMap { $0 }.joined(separator: " · ")
+            body.append(NSAttributedString(string: "\n   " + meta + "\n   " + NotesSearch.snippet(n, words: words) + "\n", attributes: dim))
+        }
+        if notes.count > 10 { body.append(NSAttributedString(string: "…y \(notes.count - 10) más\n", attributes: dim)) }
+        textView.textStorage?.append(NSAttributedString(string: "Mini Claude\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: orange]))
+        textView.textStorage?.append(body)
+        textView.textStorage?.append(NSAttributedString(string: "\n"))
+        textView.scrollToEndOfDocument(nil)
+        pet.say("📝", 1.5)
     }
 
     // MARK: Buscar por contenido (paso 4)
@@ -548,7 +611,12 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     /// Clic en un resultado: abre el Finder con el archivo seleccionado
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-        guard let url = link as? URL, url.isFileURL else { return false }
+        guard let url = link as? URL else { return false }
+        if url.scheme == "miniclaude-note", let id = url.absoluteString.dropFirst("miniclaude-note:".count).removingPercentEncoding {
+            NotesSearch.open(id: id)                 // abre esa nota en la app Notas
+            return true
+        }
+        guard url.isFileURL else { return false }
         NSWorkspace.shared.activateFileViewerSelecting([url])
         return true
     }
