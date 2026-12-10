@@ -1,0 +1,158 @@
+# Estado actual (léelo primero)
+
+- El proyecto vive en `~/MiniClaude` (no en `~/Proyectos/MiniClaude`).
+- **No existe una "v2" todavía.** El código es el Mini Claude original, ya dividido en `Sources/MiniClaude/` (paso 1 hecho). No hay `Router`, `Intent`, `Store`, Sonnet ni modo sin IA: esas piezas de las reglas de la sección 4 se crean cuando un paso las necesite por primera vez.
+- Ya está empaquetado como app (parte del paso 5): `./build-app.sh` compila todo `Sources/`, arma el ícono, firma ad-hoc e instala `/Applications/MiniClaude.app` (bundle id `local.miniclaude`, `LSUIElement`). Tiene "Abrir al iniciar sesión" con `SMAppService`.
+- Los registros de deshacer ya están en `~/Library/Application Support/MiniClaude/`.
+- Probar cambios de dibujo o lógica sin tocar archivos reales: compilar todos los `Sources` menos `main.swift` junto a un `main.swift` de prueba que crea un `Pet` y lo dibuja con `cacheDisplay`, o que corre `Tidy.plan(in:)` sobre una carpeta de prueba.
+
+---
+
+# MiniClaude v2: guía para empezar a desarrollar
+
+Esta guía sirve para ti y para Claude Code. Si la copias como `CLAUDE.md` en la raíz del repositorio, Claude Code la lee sola en cada sesión.
+
+## Supuestos (confírmalos o corrígelos)
+
+Todavía no tengo tus respuestas a estas tres preguntas, así que la guía asume lo siguiente:
+
+1. **La v2 compila** con `swiftc` sin errores. Si no, el paso 0 es arreglar eso.
+2. **Correo = app Mail de macOS.** Si usas Gmail en el navegador, los pasos 7 y 8 cambian: se usaría la API de Gmail o un conector, no AppleScript.
+3. **Música = app Música (Apple Music).** Si usas Spotify, el modo DJ usa el AppleScript de Spotify, que es más limitado.
+
+---
+
+## 0. Requisitos
+
+- Un Mac con Apple Silicon y macOS 14 o más nuevo.
+- Las Command Line Tools de Xcode: `xcode-select --install`. Xcode completo es opcional, pero ayuda para depurar.
+- Claude Code instalado y con la sesión iniciada (`claude auth login`). Sin esto, MiniClaude funciona igual, pero en modo sin IA.
+- git.
+
+## 1. Crear el repositorio
+
+```bash
+mkdir -p ~/Proyectos/MiniClaude && cd ~/Proyectos/MiniClaude
+git init
+# copia aquí MiniClaude.swift (la v2) y este archivo como CLAUDE.md
+cat > .gitignore <<'EOF'
+/build/
+*.app
+MiniClaude
+ultimo-*.json
+.DS_Store
+EOF
+git add . && git commit -m "MiniClaude v2: punto de partida"
+```
+
+Te recomiendo crear también un repositorio privado en GitHub. Así tienes respaldo, y yo puedo trabajar directo en él y abrirte pull requests.
+
+## 2. Compilar y probar
+
+```bash
+swiftc -O MiniClaude.swift -o build/MiniClaude && ./build/MiniClaude &
+# salir: clic derecho sobre él → Salir   (o: pkill MiniClaude)
+```
+
+**Prueba manual mínima** antes de cada commit (usa una carpeta de prueba, no tu Escritorio real):
+
+| Qué | Cómo | Debe pasar |
+|---|---|---|
+| Sin IA | Clic derecho → desactivar IA y escribir "ayuda" | Lista de comandos, sin llamar a Claude |
+| Con IA | "¿cuánto es 15% de 80?" | Respuesta de Haiku |
+| Escala a Sonnet | "explícame paso a paso cómo funciona un índice B-tree" | Aviso "se la paso a Sonnet" |
+| Confirmación | "ordena el escritorio" | Muestra el plan y espera un "sí" |
+| "desde" | "trae el archivo desde descargas" | No toca la tarjeta SD |
+| Deshacer | Ordenar dos veces y deshacer dos veces | Vuelve al estado original |
+| CPU | Monitor de Actividad con la mascota quieta | Bastante menos que la v1 |
+
+Los registros de deshacer quedan en `~/Library/Application Support/MiniClaude/`.
+
+## 3. Estructura (dividir el archivo único)
+
+Un archivo de ~2.700 líneas ya cuesta mantenerlo. El primer trabajo es dividirlo **sin cambiar el comportamiento**, en un commit aparte:
+
+```
+Sources/MiniClaude/
+  main.swift            arranque, timer, menú de edición
+  Pet/Pet.swift         estado y lógica de la mascota (tick)
+  Pet/PetDrawing.swift  dibujo pixel art
+  Pet/PetMenu.swift     menú del clic derecho y lo que se le arrastra
+  UI/Bubble.swift       globo de texto
+  UI/SleepPill.swift    pill en la barra de menús
+  Chat/ChatWindow.swift ventana, send(), confirm()
+  Chat/Router.swift     Intent, Router.local, Router.parse, helpText
+  Chat/Claude.swift     runClaude y los prompts
+  Actions/Tidy.swift  Paint.swift  Offload.swift  CacheClean.swift  FileSearch.swift  WebPage.swift
+  Support/Store.swift   registros de deshacer
+  Support/Media.swift   audioPlaying, videoPlaying, ScreenshotWatcher
+```
+
+Para compilar con varios archivos, usa `swiftc -O Sources/MiniClaude/**/*.swift -o build/MiniClaude`, con `shopt -s globstar` en bash, o pasa a un `Package.swift`.
+
+## 4. Reglas del diseño (no romperlas)
+
+1. **La IA nunca ejecuta.** Haiku solo devuelve un JSON con una `accion` de una lista fija (`Intent`). Ejecuta el código Swift.
+2. **Todo lo que mueve o borra pregunta antes**, mostrando el plan concreto: cuántos archivos, a dónde. Solo se salta la pregunta un clic explícito en el menú.
+3. **Todo se puede deshacer o es recuperable.** Lo que se mueve queda registrado en `Store` antes de tocar el original. Lo que se elimina va a la papelera. El único borrado definitivo es la caché, y se avisa.
+4. **El contenido de terceros no decide nada.** Una página web, un correo o una nota se procesan en una llamada aparte (`conversation: false`), sin herramientas o solo con `WebSearch`. Su resultado se muestra, pero nunca pasa por `Router.parse`.
+5. **Funciona sin IA.** Toda acción nueva necesita su versión por palabras clave en `Router.local`, aunque sea básica.
+6. **Mínimo de datos a Claude.** Para ordenar archivos se mandan nombres, nunca contenidos. Para resumir correos, solo los del período pedido.
+7. **Modelo:** Haiku por defecto. Sonnet solo cuando Haiku marca `"dificil": true`. Opus no.
+
+**Cómo se agrega una acción nueva:**
+1. Un `case` en `Intent`.
+2. Una línea en `routerPrompt` describiendo la `accion`.
+3. Un `case` en `Router.parse`.
+4. Las palabras clave en `Router.local`.
+5. Un `propose…()` que arme el plan y llame a `confirm(...)`.
+6. La ejecución con registro en `Store`.
+7. Una línea en `Router.helpText`.
+
+## 5. Funciones de la v2 y orden de trabajo
+
+**Regla:** las funciones que ya existen (ordenar el Escritorio por tipo, colores, buscar por nombre, resumir web, SD, caché, papelera por arrastre) no se modifican. Lo nuevo se agrega con comandos propios. Donde lo nuevo amplía algo que ya existe (organizar, buscar), el comando viejo sigue haciendo exactamente lo mismo.
+
+### Qué hace cada función nueva
+
+| Función | Con IA | Sin IA | ¿Necesita la .app? |
+|---|---|---|---|
+| **Redacción y corrección** | Copias un texto y pides "corrige", "hazlo más formal" o "redacta un correo para…". Haiku lo hace (Sonnet si es largo) y el resultado queda en el portapapeles | Ortografía y gramática con `NSSpellChecker` (local, viene con macOS) | No |
+| **Traducción** | La hace el mismo Haiku. **No necesita otra API** | Framework Translation de Apple (local y gratis, macOS 15 o más nuevo; hay que bajar los idiomas una vez). Verificar la API exacta al implementarlo | No |
+| **Organizar y clasificar archivos** | Haiku propone grupos por proyecto o tema a partir de los **nombres** (nunca del contenido), en Escritorio y Descargas. Plan, confirmación y deshacer | Reglas por fecha (año-mes), prefijo del nombre o app de origen | No |
+| **Sugerir papelera por desuso** | Igual que sin IA, más una frase de por qué | `kMDItemLastUsedDate` de más de 90 días. Lista con casillas y siempre a la papelera | No |
+| **Búsqueda de archivos** | "el PDF donde hablaba del arriendo": Haiku saca las palabras clave y se busca por **contenido** con Spotlight (`mdfind` sin `-name`) | Spotlight por nombre y contenido | No |
+| **Buscar notas** | Pregunta libre y Haiku resume lo que encontró | Búsqueda por texto en Notas | **Sí** (automatización de Notas) |
+| **Organizar correos** | Haiku propone a qué buzón va cada correo, o cuáles archivar. Plan y confirmación. Nunca borra | Reglas por remitente o asunto | **Sí** (automatización de Mail) |
+| **Resumen del día** | Correo, Notas y (propuesta) Calendario y Recordatorios del día o la semana, resumidos en una llamada aparte | Lista simple: correos sin leer, eventos de hoy y notas recientes | **Sí** |
+| **Modo DJ** | Por definir: ver la pregunta pendiente en el chat | Controles básicos (reproducir, siguiente, playlist) | **Sí** (automatización de Música) |
+
+### Orden
+
+| # | Paso | Depende de | Por qué en este lugar |
+|---|---|---|---|
+| 0 | Compilar la v2 y hacer la prueba manual | — | Bloquea todo |
+| 1 | Dividir en archivos y crear el repositorio | 0 | Sin cambios de comportamiento |
+| 2 | Redacción, corrección y traducción (vía portapapeles) | 1 | Lo que más vas a usar a diario, sin permisos nuevos y con poco riesgo: no toca archivos |
+| 3 | Organizar y clasificar archivos, más sugerir papelera | 1 | Tu mayor dolor con archivos. Usa el mismo plan, confirmación y deshacer que ya existen |
+| 4 | Búsqueda por contenido | 1 | Cambio chico sobre Spotlight |
+| 5 | **Empaquetar como .app firmada** | 1 | Info.plist con `NSAppleEventsUsageDescription` (y `NSCalendarsUsageDescription` si se suma Calendario), firma ad-hoc y abrir al iniciar sesión. **Sin esto no funcionan los pasos 6 al 9** |
+| 6 | Buscar notas (solo lectura) | 5 | El más simple de los que usan automatización: sirve para probar los permisos |
+| 7 | Resumen del día | 5, 6 | Solo lectura: lee Correo y Notas, pero no cambia nada |
+| 8 | Organizar correos | 5, 7 | Escribe en tu correo, así que va después de que la lectura esté probada. Siempre con plan, confirmación y sin borrar |
+| 9 | Modo DJ | 5 | Depende de lo que respondas sobre el alcance |
+
+**Sobre redacción y corrección:** el flujo por portapapeles (copias, pides y pegas) funciona en cualquier app sin permisos especiales. Reemplazar el texto seleccionado directamente en otra app necesita permiso de Accesibilidad, que es más invasivo. Lo dejaría para después, si el portapapeles se queda corto.
+
+## 6. Cómo pedirle trabajo a Claude Code
+
+Un paso por sesión, con este formato:
+
+> Lee CLAUDE.md. Haz el paso 2 (redacción, corrección y traducción). Respeta las reglas de la sección 4. Al terminar, dime cómo probarlo a mano y qué casos quedaron fuera.
+
+## 7. Riesgos conocidos
+
+- **Carreras de tiempo:** si un archivo cambia entre que se muestra el plan y el "sí", el plan queda desactualizado. Hay que volver a validar cada archivo justo antes de actuar.
+- **Mail con buzones grandes:** AppleScript es lento. Pon un tope de 200 mensajes y córrelo en segundo plano.
+- **Notas bloqueadas:** no se pueden leer, así que hay que saltarlas.
+- **Cuota de Claude:** Sonnet y la búsqueda web gastan más. Si se nota, agrega un contador diario.
