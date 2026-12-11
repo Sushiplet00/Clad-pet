@@ -235,8 +235,7 @@ extension Pet {
 
         menu.addItem(musicMenu())
 
-        menu.addItem(.separator())
-        menu.addItem(item(sleepMode ? "Despertar ☀️" : "Dormir 😴", #selector(toggleSleep), enabled: free))
+        menu.addItem(.separator())                      // dormir/despertar está en la pill de la barra de arriba
         menu.addItem(submenu("Ajustes ⚙️", [
             item("Usar IA (Claude)", #selector(toggleAI), on: aiEnabled),
             item("Abrir al iniciar sesión", #selector(toggleLoginItem), enabled: Bundle.main.bundleURL.pathExtension == "app",
