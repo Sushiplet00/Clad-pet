@@ -44,9 +44,9 @@ enum Music {
         let s = """
         tell application "\(p.rawValue)"
           if player state is stopped then return ""
-          set st to "paused"
-          if player state is playing then set st to "playing"
-          return (name of current track) & linefeed & (artist of current track) & linefeed & st
+          set estado to "paused"
+          if player state is playing then set estado to "playing"
+          return (name of current track) & linefeed & (artist of current track) & linefeed & estado
         end tell
         """
         guard let out = run(s), !out.isEmpty else { return nil }
@@ -103,6 +103,23 @@ enum Music {
     /// Sin playlist que calce: toda la biblioteca en aleatorio
     static func playLibraryShuffle() -> Bool {
         run("tell application \"Music\"\nset shuffle enabled to true\nplay library playlist 1\nend tell") != nil
+    }
+
+    // MARK: Estación de Chris (Apple Music), lo que suena al activar el modo DJ
+
+    /// Estación personal "Estación de Chris". Es un enlace de Apple Music, no una playlist: AppleScript no la ve,
+    /// pero abrir el enlace hace que Música la reproduzca (también si Música estaba cerrada).
+    static let stationName = "Estación de Chris"
+    static let stationURL = URL(string: "music://music.apple.com/cl/station/ra.u-fe5904eff4d870a01abb70ff757aa95f")!
+
+    /// Abre la estación y espera hasta 10 s a que empiece a sonar
+    static func playStation() -> Bool {
+        guard Player.music.installed, NSWorkspace.shared.open(stationURL) else { return false }
+        for _ in 0..<10 {
+            Thread.sleep(forTimeInterval: 1)
+            if now(.music)?.playing == true { return true }
+        }
+        return false
     }
 
     /// Spotify no deja buscar por AppleScript: se abre su buscador con la búsqueda lista
@@ -230,9 +247,17 @@ extension Pet {
 extension Pet {
     func music(_ req: Music.Request, reply: @escaping (String) -> Void) {
         if case .dj(let on) = req {
+            let wasOn = djMode
             setDJ(on)
-            reply(on ? "🎧 ¡Modo DJ! Me pongo en la tornamesa y comento cada canción que suene. Para salir: clic derecho → Música → Modo DJ."
-                     : "Listo, guardé la tornamesa 🎶")
+            guard on else { reply("Listo, guardé la tornamesa 🎶"); return }
+            guard !wasOn else { reply("Ya estoy de DJ 🎧"); return }
+            reply("🎧 ¡Modo DJ! Pongo la \(Music.stationName) en Música y comento cada canción que suene. Para salir: clic derecho → Música → Modo DJ.")
+            DispatchQueue.global(qos: .userInitiated).async {
+                let ok = Music.playStation()
+                DispatchQueue.main.async {
+                    if !ok { reply("Te abrí la \(Music.stationName) en Música, pero no empezó a sonar sola: dale play ahí.") }
+                }
+            }
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -297,8 +322,7 @@ extension Pet {
 
     // menú
     @objc func musicCommandFromMenu(_ sender: NSMenuItem) {
-        let reqs: [Int: Music.Request] = [1: .command(.toggle), 2: .command(.next), 3: .command(.previous), 4: .command(.volumeUp),
-                                          5: .command(.volumeDown), 6: .nowPlaying]
+        let reqs: [Int: Music.Request] = [6: .nowPlaying]
         guard let r = reqs[sender.tag] else { return }
         music(r) { [weak self] in self?.say($0, 4); self?.report($0) }
     }
@@ -318,7 +342,8 @@ extension Pet {
     func musicMenu() -> NSMenuItem {
         let item = NSMenuItem(title: "Música 🎵", action: nil, keyEquivalent: "")
         let m = NSMenu()
-        for (title, tag) in [("⏯ Reproducir / pausar", 1), ("⏭ Siguiente", 2), ("⏮ Anterior", 3), ("🔊 Subir volumen", 4), ("🔉 Bajar volumen", 5), ("¿Qué suena?", 6)] {
+        // Sin pausa, saltar ni volumen: eso se maneja en la app de música (a pedido del usuario)
+        for (title, tag) in [("¿Qué suena?", 6)] {
             let it = NSMenuItem(title: title, action: #selector(musicCommandFromMenu(_:)), keyEquivalent: "")
             it.target = self; it.tag = tag; m.addItem(it)
         }
