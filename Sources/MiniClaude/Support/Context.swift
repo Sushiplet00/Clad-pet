@@ -319,13 +319,15 @@ final class ContextSense {
 
     /// Lo que estás haciendo pesa al elegir qué hace en su esquina: trabajando, más libro; con fotos, más celular
     func pickCalm(excluding current: Activity) -> Activity {
-        var w: [Activity: Double] = [.phone: 1, .book: 1, .nap: 1]
+        // Sentado: celular, libro, siesta. De pie: barrer, saltar la cuerda o irse un rato (cartel "VUELVO PRONTO")
+        var w: [Activity: Double] = [.phone: 1, .book: 1, .nap: 0.6, .sweep: 0.8, .rope: 0.7, .away: 0.35]
         switch frontKind {
-        case .writing, .code: w[.book] = 2.5; w[.nap] = 0.6
+        case .writing, .code: w[.book] = 2.5; w[.nap] = 0.5; w[.rope] = 0.4
         case .photos: w[.phone] = 2.5
         case .other: break
         }
-        if pet.typing { w[.nap] = 0 }                      // escribiendo: compañía tranquila, despierto
+        if pet.typing { w[.nap] = 0; w[.rope] = 0.3 }      // escribiendo: compañía tranquila, despierto
+        if pet.media == .music { w[.sweep] = 0; w[.rope] = 0; w[.away] = 0 }   // con música se sienta a escucharla
         w[current] = 0
         let total = w.values.reduce(0, +)
         var r = Double.random(in: 0..<max(total, 0.001))
@@ -433,7 +435,7 @@ final class ContextSense {
         budget.spend(now)
         offer = k; offerUntil = now + 15
         offerPID = frontPID; offerID = frontID
-        if pet.napping { pet.activity = .book }                // despierto: si no, los "zZ" tapan el 💡
+        if pet.napping || pet.activity == .away { pet.activity = .book }   // despierto y presente: si no, los "zZ" o el cartel tapan el 💡
         if k == .review { writeSecs = 0 }
         visitSpot = k == .review ? spot(near: caret) : nil
         pet.say("💡", 3); pet.hopV = 3

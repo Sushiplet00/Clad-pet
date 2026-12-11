@@ -249,6 +249,25 @@ final class Pet: NSView {
         corner = CGPoint(x: center.x < a.midX ? a.minX + W / 2 + 6 : a.maxX - W / 2 - 6, y: a.minY)
     }
 
+    /// Elige qué hacer en su esquina. La siesta sale sola si llevas 45 s sin mover el mouse, pero solo al cambiar
+    /// de actividad (antes interrumpía cualquier cosa, y casi solo se veían el celular, el libro y la siesta).
+    func startCalm(_ now: CFTimeInterval, excluding current: Activity) {
+        let canNap = media == .none && !thinking && !dictation.listening && !typing
+        if canNap && current != .nap && now - lastMouseMove > 45 && Double.random(in: 0..<1) < 0.22 {
+            activity = .nap
+        } else {
+            activity = sense.pickCalm(excluding: current)      // lo que estás haciendo pesa (ver ContextSense)
+        }
+        switch activity {
+        case .nap: activityUntil = now + .random(in: 20...60)
+        case .sweep: activityUntil = now + .random(in: 12...20); say("🧹", 1.2)
+        case .rope: activityUntil = now + .random(in: 6...12); say("¡hop!", 1)
+        case .away: activityUntil = now + .random(in: 20...40)
+        case .book: activityUntil = now + .random(in: 20...45); say("📖", 1.2)
+        default: activityUntil = now + .random(in: 20...45); say("📱", 1.2)
+        }
+    }
+
     // MARK: Paseo libre (escritorio despejado)
 
     /// Cada 2 s mira las ventanas de su pantalla y pasea por el espacio que dejan libre (sin ventanas, por toda la
@@ -344,18 +363,21 @@ final class Pet: NSView {
             roamTarget = nil
             // Llegó: a veces sigue de largo, casi siempre se detiene a hacer algo
             if Double.random(in: 0..<1) < 0.2 { return (nil, 0) }
-            var options: [(Activity, Double)] = [(.phone, 1), (.book, 1), (.look, 1.2), (.play, 0.8)]
+            var options: [(Activity, Double)] = [(.phone, 1), (.book, 1), (.look, 1.2), (.play, 0.8), (.sweep, 0.8), (.rope, 0.8)]
             if canNap && now - lastMouseMove > 30 { options.append((.nap, 0.6)) }
             options = options.filter { $0.0 != lastStop }
             var r = Double.random(in: 0..<options.reduce(0) { $0 + $1.1 })
             var pick = Activity.look
             for (a, w) in options { if r < w { pick = a; break }; r -= w }
             activity = pick; lastStop = pick
-            activityUntil = now + (pick == .nap ? .random(in: 25...50) : pick == .play ? .random(in: 3...5) : .random(in: 7...15))
+            activityUntil = now + (pick == .nap ? .random(in: 25...50) : pick == .play ? .random(in: 3...5)
+                                   : pick == .rope ? .random(in: 5...9) : .random(in: 7...15))
             switch pick {
             case .phone: say("📱", 1)
             case .book: say("📖", 1)
             case .play: say(["¡wii!", "♪", "¡hop!"].randomElement()!, 1)
+            case .sweep: say("🧹", 1)
+            case .rope: say("¡hop!", 1)
             case .look: if Bool.random() { say(["?", "👀", "hmm"].randomElement()!, 1) }
             default: break
             }
@@ -374,6 +396,7 @@ final class Pet: NSView {
             look = [(-1, 0), (0, 1), (1, 0), (0, -1)][phase]
         case .play:
             if hop == 0 { hopV = .random(in: 3.5...5) }            // saltitos seguidos
+        case .sweep, .rope: sitting = false
         default: break
         }
         return (nil, 0)
@@ -446,11 +469,11 @@ final class Pet: NSView {
 
         // Modo dormir: se queda quieto y dormido, sin reaccionar al cursor, la música ni nada más
         if sleepMode {
-            sitting = true; walking = false
+            sitting = false; walking = false            // de pie con su gorro de pijama (como en la hoja de sprites)
             hop += hopV; hopV -= 0.5
             if hop <= 0 { hop = 0; hopV = 0 }
             if now - sleepStart > 1.5 { say(Int(now) % 2 == 0 ? "z" : "zZ", 1) }
-            webLevel = CGFloat(min(max((now - lastInteraction - 120) / 180, 0), 1))
+            webLevel = CGFloat(min(max((now - lastInteraction - 3600) / 180, 0), 1))   // telaraña tras 1 h sin interacción; completa 3 min después
             win.setFrameOrigin(NSPoint(x: center.x - W / 2, y: center.y))
             if bubble != nil && now > bubbleUntil { bubble = nil }
             updateBubble()
@@ -468,20 +491,20 @@ final class Pet: NSView {
             if media == .video && (mood == .lounge || mood == .chase) { mood = .watch }
             if media != .video && mood == .watch { enterLounge() }
             if mood == .lounge || mood == .chase {
-                if d < 70 && mSpeed > 2500 && !napping { mood = .scared; until = now + 1.2; hopV = 5; say("!!", 1.2) }
-                else if d < reactRadius {
+                if d < min(70, PetLook.reach) && mSpeed > 2500 && !napping { mood = .scared; until = now + 1.2; hopV = 5; say("!!", 1.2) }
+                else if d < PetLook.reach {                  // Ajustes → Apariencia → Reacciona al puntero
                     if napping { hopV = 4; say("!", 1) }     // lo despiertas al acercarte
                     mood = .chase
                 } else if mood == .chase { enterLounge() }
             }
         }
 
-        // Tela de araña: empieza a los 2 min sin interacción y se completa a los 5 min
+        // Tela de araña: empieza a la hora sin interacción y se completa 3 min después
         if mood == .chase || mood == .held || mood == .clean || thinking {
             if webLevel > 0.3 { say("¡uf!", 1.2); hopV = 5 }   // se sacude la tela
             lastInteraction = now
         }
-        webLevel = CGFloat(min(max((now - lastInteraction - 120) / 180, 0), 1))
+        webLevel = CGFloat(min(max((now - lastInteraction - 3600) / 180, 0), 1))   // telaraña tras 1 h sin interacción; completa 3 min después
 
         // Movimiento
         var goal: CGPoint?
@@ -497,21 +520,14 @@ final class Pet: NSView {
                 (goal, speed) = roam(now)
             } else if activity == .walking {
                 if hypot(corner.x - center.x, corner.y - center.y) > 3 { goal = corner; speed = 70 }
-                else {
-                    activity = sense.pickCalm(excluding: .nap)
-                    activityUntil = now + .random(in: 20...45)
-                    say(activity == .book ? "📖" : "📱", 1.2)
-                }
+                else { startCalm(now, excluding: .nap) }
             } else {
-                // Va cambiando entre el celular, un libro y una siesta
-                if now > activityUntil {
-                    activity = sense.pickCalm(excluding: activity)      // lo que estás haciendo pesa (ver ContextSense)
-                    activityUntil = now + (activity == .nap ? .random(in: 20...60) : .random(in: 20...45))
-                }
+                // Va cambiando: celular, libro, siesta, barrer, la cuerda o el cartel "VUELVO PRONTO"
+                if now > activityUntil { startCalm(now, excluding: activity) }
                 let canNap = media == .none && !thinking && !dictation.listening
                 if activity == .nap && !canNap { activity = Bool.random() ? .phone : .book; activityUntil = now + 30 }
-                if activity != .nap && canNap && now - lastMouseMove > 45 { activity = .nap; activityUntil = now + 60 }
-                sitting = true                     // con música se sienta a disfrutarla con audífonos
+                let standing = [.sweep, .rope, .away].contains(activity) && media != .music
+                sitting = !standing                // con música se sienta a disfrutarla con audífonos
                 if onPhone { look = (0, 0) }       // mira el celular por encima
                 if reading { look = (Int(now * 1.5) % 3 - 1, 0) }    // los ojos recorren las líneas por encima del libro
             }

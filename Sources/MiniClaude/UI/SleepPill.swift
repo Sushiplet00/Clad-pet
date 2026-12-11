@@ -28,27 +28,32 @@ final class SleepPill: NSObject {
         let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: tint]
         let tw = ceil((text as NSString).size(withAttributes: attrs).width)
-        let h: CGFloat = 22, iconW: CGFloat = 16
+        let h: CGFloat = 22, iconW: CGFloat = 14
         let size = NSSize(width: 8 + iconW + 5 + tw + 9, height: h)
         let img = NSImage(size: size, flipped: false) { r in
             NSColor(white: 0.08, alpha: 0.55).setFill()
             NSBezierPath(roundedRect: r.insetBy(dx: 0, dy: 1), xRadius: (h - 2) / 2, yRadius: (h - 2) / 2).fill()
             // Mini Claude en miniatura (unidad de 1 punto)
             NSGraphicsContext.current?.shouldAntialias = false
-            let ox: CGFloat = 8, oy: CGFloat = 5
+            let ox: CGFloat = 9, oy: CGFloat = 4
             func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ hh: CGFloat, _ c: NSColor) { c.setFill(); NSRect(x: ox + x, y: oy + y, width: w, height: hh).fill() }
-            px(2, 2, 12, asleep ? 6 : 7, tint)                // cuerpo
-            px(0, 4, 2, 2, tint); px(14, 4, 2, 2, tint)       // brazos
-            px(3, 0, 1, 2, tint); px(5, 0, 1, 2, tint); px(10, 0, 1, 2, tint); px(12, 0, 1, 2, tint)
-            let eye = NSColor(white: 0.08, alpha: 1)
+            // La misma forma de la hoja de sprites, con pixeles de 1 punto (13 de ancho)
+            let skin = listening || asleep ? tint : PetLook.body     // despierto: el color que elegiste en Apariencia
+            let feet = listening || asleep ? tint.blended(withFraction: 0.25, of: .black) ?? tint : PetLook.legs
+            px(4, 1, 2, 1, feet); px(7, 1, 2, 1, feet)                // patas
+            px(4, 0, 2, 1, skin); px(7, 0, 2, 1, skin)
+            px(2, 2, 9, 2, skin); px(1, 4, 11, 4, skin)                // cuerpo
+            px(2, 8, 9, asleep ? 2 : 3, skin)                         // cabeza
+            px(0, 4, 1, 2, skin); px(12, 6, 1, 2, skin)               // brazos
+            let eye = listening || asleep ? NSColor(white: 0.08, alpha: 1) : PetLook.eyes
             if asleep {
-                px(4, 4, 2, 1, eye); px(10, 4, 2, 1, eye)     // ojos cerrados
-                let cap = NSColor(srgbRed: 0.30, green: 0.40, blue: 0.75, alpha: 1)
-                px(3, 8, 10, 1, .white); px(4, 9, 8, 1, cap); px(7, 10, 6, 1, cap); px(12, 9, 3, 1, cap); px(14, 8, 2, 2, .white)
+                px(3, 6, 2, 1, eye); px(8, 6, 2, 1, eye)              // ojos cerrados
+                let cap = NSColor(srgbRed: 0.37, green: 0.49, blue: 0.80, alpha: 1)
+                px(2, 10, 9, 1, .white); px(3, 11, 7, 1, cap); px(5, 12, 7, 1, cap); px(12, 11, 2, 2, .white)
             } else {
-                px(4, 4, 2, 2, eye); px(10, 4, 2, 2, eye)
+                px(4, 6, 1, 2, eye); px(8, 6, 1, 2, eye)
             }
-            if listening { px(15, 9, 3, 3, .systemRed) }      // punto rojo de "grabando"
+            if listening { px(11, 10, 3, 3, .systemRed) }     // punto rojo de "grabando"
             NSGraphicsContext.current?.shouldAntialias = true
             (text as NSString).draw(at: NSPoint(x: ox + iconW + 5, y: (h - font.capHeight) / 2 - 3), withAttributes: attrs)
             return true

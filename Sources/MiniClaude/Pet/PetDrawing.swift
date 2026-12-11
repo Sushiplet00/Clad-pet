@@ -1,17 +1,52 @@
 import Cocoa
 
 extension Pet {
-    // MARK: Dibujo (todo en pixel art, sobre la misma grilla de U que el cuerpo)
+    // MARK: Dibujo (pixel art en una grilla de U puntos; ver Support/Appearance.swift)
+    //
+    // Sprites según la hoja de Chris (2026-12-11). Grilla de 19 de ancho, el cuerpo centrado en la columna 9:
+    //   cabeza  x 5…13, y 9…11 (dormido, hasta y 10)
+    //   centro  x 4…14, y 5…8      ojos en x 7 y x 11, y 7…8
+    //   abajo   x 5…13, y 3…4
+    //   brazos  izquierdo x 3, y 5…6 · derecho x 15, y 7…8 (uno más arriba que el otro, como en la hoja)
+    //   patas   x 7…8 y x 10…11: y 2 en tono oscuro, y 1 del color del cuerpo · sombra x 5…13, y 0
+    // Sentado se dibuja todo 2 filas más abajo y sin patas. Las coordenadas de los objetos son las de parado.
 
     override func draw(_ dirty: NSRect) {
         NSColor.clear.set(); bounds.fill(using: .copy)
         NSGraphicsContext.current?.shouldAntialias = false
+        let body = PetLook.body, legs = PetLook.legs, eyes = PetLook.eyes      // Ajustes → Apariencia → Color
+        let lounging = mood == .lounge && !sleepMode && !thinking && !camera && !catching && !djMode
+        let away = lounging && activity == .away
+        let roping = lounging && activity == .rope && !sitting
+        let ropeFrame = Int(t * 6) % 4                 // cuerda: arriba, adelante, salta, atrás (6 cuadros por segundo)
         let listening = (media == .music && mood == .lounge && sitting) || (djMode && !sleepMode && sitting && mood != .clean)
         let nod: CGFloat = listening && Int(t * 2.2) % 2 == 0 ? -U : 0     // cabecea al ritmo
-        let b = (hop / U).rounded() * U - (sitting ? 2 * U : 0) + nod
-        func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: NSColor = orange) {
-            c.setFill(); NSRect(x: x * U, y: y * U + b, width: w * U, height: h * U).fill()
+        let jump: CGFloat = roping && ropeFrame == 2 ? 2 * U : 0           // salta cuando la cuerda pasa por abajo
+        let b = (hop / U).rounded() * U - (sitting ? 2 * U : 0) + nod + jump
+        func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: NSColor? = nil) {
+            (c ?? body).setFill(); NSRect(x: x * U, y: y * U + b, width: w * U, height: h * U).fill()
         }
+        func rgb(_ r: CGFloat, _ g: CGFloat, _ bl: CGFloat) -> NSColor { NSColor(srgbRed: r / 255, green: g / 255, blue: bl / 255, alpha: 1) }
+
+        // Se fue: solo queda su cartel "VUELVO PRONTO" (si acercas el puntero, vuelve)
+        if away {
+            NSColor(white: 0, alpha: 0.16).setFill()
+            NSRect(x: 6 * U, y: 0, width: 7 * U, height: U).fill()
+            px(8, 0, 3, 6, rgb(140, 92, 51))                         // palo
+            px(1, 6, 17, 10, ink)                                    // marco
+            px(2, 7, 15, 8, rgb(250, 243, 222))
+            px(2, 14, 15, 1, rgb(230, 218, 184))                     // sombra bajo el borde de arriba
+            NSGraphicsContext.current?.shouldAntialias = true
+            let font = NSFont.systemFont(ofSize: max(6, 2.3 * U), weight: .heavy)
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]
+            for (i, line) in ["VUELVO", "PRONTO"].enumerated() {
+                let s = (line as NSString).size(withAttributes: attrs)
+                let y = 11 * U - CGFloat(i) * s.height * 0.95 - s.height / 2 + U * 0.6
+                (line as NSString).draw(at: NSPoint(x: (W - s.width) / 2, y: y), withAttributes: attrs)
+            }
+            return
+        }
+
         let cam = camera && !sleepMode
         let asleep = napping || sleepMode
         let laptop = thinking && sitting && !cam && !sleepMode
@@ -19,241 +54,229 @@ extension Pet {
         let book = reading && sitting && !laptop && !cam && !sleepMode
         let deck = djMode && sitting && !laptop && !cam && !sleepMode && mood != .clean
         let cleaning = mood == .clean
+        let sweeping = (cleaning && tool == .broom) || (lounging && activity == .sweep && !sitting)   // también barre por gusto
+        let boxing = cleaning && tool == .box
         let headphones = (media == .music || deck) && mood != .held && mood != .scared && !sleepMode
-        let top: CGFloat = asleep ? 10 : 11           // fila justo encima de la cabeza
+        let headTop: CGFloat = asleep ? 10 : 11        // última fila de la cabeza (dormido se achica una)
+        let phase = walking && !sitting ? Int(t * 10) % 2 : -1   // caminando: 0 = pie izq. arriba, 1 = pie der. arriba
 
         // sombra (no salta)
         NSColor(white: 0, alpha: 0.16).setFill()
-        NSRect(x: 3 * U, y: 0, width: 10 * U, height: U).fill()
+        NSRect(x: 5 * U, y: 0, width: 9 * U, height: U).fill()
 
-        // patas (sentado no se ven)
+        // patas (sentado no se ven): arriba en tono oscuro, el pie del color del cuerpo; la que se levanta pierde el pie
         if !sitting {
-            let phase = walking ? Int(t * 10) % 2 : -1
-            for (i, x) in [3, 5, 10, 12].enumerated() {
-                let up: CGFloat = (i % 2 == phase) ? 1 : 0
-                px(CGFloat(x), 1 + up, 1, 3 - up)
+            for (i, x) in [CGFloat(7), 10].enumerated() {
+                px(x, 2, 2, 1, legs)
+                if i != phase { px(x, 1, 2, 1) }
             }
         }
 
-        // cuerpo y brazos
-        px(2, 4, 12, asleep ? 6 : 7)
-        if phone || book || laptop || cam || deck {
-            // las manos van adelante, sosteniendo el objeto (se dibujan con él)
+        // cuerpo
+        px(5, 3, 9, 2)
+        px(4, 5, 11, 4)
+        px(5, 9, 9, headTop - 8)
+
+        // brazos: las manos van adelante cuando sostiene algo (se dibujan con el objeto)
+        if phone || book || laptop || cam || deck || boxing {
         } else if catching {
             let w = CGFloat(Int(t * 6) % 2)
-            px(0, 10 + w, 2, 2); px(14, 11 - w, 2, 2)    // los dos brazos arriba: "¡dámelo!"
+            px(2, 9 + w, 1, 2); px(16, 10 - w, 1, 2)          // los dos brazos arriba: "¡dámelo!"
         } else if cleaning && tool == .trash {
-            px(0, 6, 2, 2); px(14, 6, 2, 2)
-        } else if cleaning {
-            px(0, 6, 2, 2); px(14, 8, 2, 2)      // el brazo derecho sube a sostener la escoba
+            px(3, 5, 1, 2); px(15, 5, 1, 2)
         } else {
-            let armY: CGFloat = (mood == .happy || mood == .scared || mood == .held)
-                ? 8 + CGFloat(Int(t * 8) % 2) : 6
-            px(0, armY, 2, 2); px(14, armY, 2, 2)
+            var left: CGFloat = 5, right: CGFloat = 7
+            if phase == 0 { right = 8 }                         // al caminar sube el brazo contrario al pie
+            if phase == 1 { left = 6 }
+            if mood == .happy || mood == .scared || mood == .held {
+                let f = CGFloat(Int(t * 8) % 2); left += f; right += f
+            }
+            px(3, left, 1, 2); px(15, right, 1, 2)
         }
 
         // ojos
         let ex = CGFloat(look.x), ey = CGFloat(look.y)
         let blink = t.truncatingRemainder(dividingBy: 4) < 0.12
-        if asleep {
-            px(4, 6, 2, 1, ink); px(10, 6, 2, 1, ink)
+        if cam {
+            // tapados por la cámara
+        } else if asleep {
+            px(6, 7, 2, 1, eyes); px(11, 7, 2, 1, eyes)
         } else if mood == .happy || listening {
-            px(4, 7, 1, 1, ink); px(5, 8, 1, 1, ink); px(6, 7, 1, 1, ink)
-            px(9, 7, 1, 1, ink); px(10, 8, 1, 1, ink); px(11, 7, 1, 1, ink)
+            px(6, 7, 1, 1, eyes); px(7, 8, 1, 1, eyes); px(8, 7, 1, 1, eyes)
+            px(10, 7, 1, 1, eyes); px(11, 8, 1, 1, eyes); px(12, 7, 1, 1, eyes)
         } else if mood == .scared || mood == .held {
-            px(5, 7, 1, 3, ink); px(10, 7, 1, 3, ink)
+            px(7, 6, 1, 3, eyes); px(11, 6, 1, 3, eyes)
+            if mood == .scared { px(9, 4, 1, 1, eyes) }          // boquita de susto
         } else if blink {
-            px(5, 7, 1, 1, ink); px(10, 7, 1, 1, ink)
+            px(7, 7, 1, 1, eyes); px(11, 7, 1, 1, eyes)
         } else {
-            px(5 + ex, 7 + ey, 1, 2, ink); px(10 + ex, 7 + ey, 1, 2, ink)
+            px(7 + ex, 7 + ey, 1, 2, eyes); px(11 + ex, 7 + ey, 1, 2, eyes)
         }
 
-        // gorro de pijama: borde blanco, cuerpo azul con rayas que cae hacia un lado y pompón
+        // gorro de pijama: borde blanco, cuerpo azul con rayas que se dobla hacia un lado, y pompón
         if sleepMode {
-            let cap = NSColor(srgbRed: 0.30, green: 0.40, blue: 0.75, alpha: 1)
-            let stripe = NSColor(srgbRed: 0.55, green: 0.65, blue: 0.95, alpha: 1)
-            let trim = NSColor(white: 0.96, alpha: 1)
-            px(3, top, 10, 1, trim)                       // borde
-            px(4, top + 1, 8, 1, cap)
-            px(6, top + 2, 7, 1, cap)
-            px(9, top + 3, 5, 1, cap)
-            px(13, top + 2, 2, 1, cap)                    // la punta se dobla hacia abajo
-            px(6, top + 1, 1, 1, stripe); px(9, top + 1, 1, 1, stripe)
-            px(8, top + 2, 1, 1, stripe); px(11, top + 2, 1, 1, stripe)
-            px(11, top + 3, 1, 1, stripe)
-            px(14, top, 2, 2, trim)                       // pompón
+            let cap = rgb(94, 125, 203), stripe = rgb(156, 182, 246), trim = NSColor(white: 0.96, alpha: 1)
+            px(5, headTop + 1, 9, 1, trim)
+            px(6, headTop + 2, 7, 1, cap); px(8, headTop + 2, 1, 1, stripe); px(10, headTop + 2, 1, 1, stripe)
+            px(8, headTop + 3, 8, 1, cap); px(10, headTop + 3, 1, 1, stripe); px(13, headTop + 3, 1, 1, stripe)
+            px(11, headTop + 4, 4, 1, cap); px(13, headTop + 4, 1, 1, stripe)
+            px(16, headTop + 3, 2, 2, trim)                         // pompón
         }
 
-        // audífonos: cintillo sobre la cabeza y almohadillas a los lados
+        // audífonos: cintillo sobre la cabeza, bajadas a los lados y almohadillas con brillo
         if headphones {
-            let band = NSColor(white: 0.20, alpha: 1)
-            let cup = NSColor(srgbRed: 0.33, green: 0.33, blue: 0.40, alpha: 1)
-            let shine = NSColor(white: 0.62, alpha: 1)
-            px(2, top, 12, 1, band)
-            px(2, 10, 1, top - 9, band); px(13, 10, 1, top - 9, band)
-            px(1, 7, 2, 3, cup); px(13, 7, 2, 3, cup)
-            px(1, 9, 1, 1, shine); px(14, 9, 1, 1, shine)
+            let band = rgb(66, 66, 68), cup = rgb(105, 102, 121), shine = rgb(173, 173, 175)
+            px(5, headTop + 1, 9, 1, band)
+            px(4, headTop - 1, 1, 2, band); px(14, headTop - 1, 1, 2, band)
+            px(3, 7, 2, 3, cup); px(14, 7, 2, 3, cup)
+            px(3, 9, 1, 1, shine); px(15, 9, 1, 1, shine)
         }
 
-        // celular visto desde atrás: rectángulo negro con esquinas recortadas y cámara
+        // celular visto desde atrás, con la cámara
         if phone {
-            px(6, 2, 4, 5, ink)
-            px(7, 5, 1, 1, NSColor(white: 0.40, alpha: 1))
-            px(5, 3, 1, 2); px(10, 3, 1, 2)          // manitos
+            px(8, 2, 3, 5, ink)
+            px(9, 5, 1, 1, rgb(123, 121, 119))
         }
 
-        // libro visto desde afuera: tapas, lomo y una hoja que asoma al darla vuelta
+        // libro visto desde afuera: borde de las hojas, tapas, lomo y una hoja que se levanta al darla vuelta
         if book {
-            let blue = NSColor(srgbRed: 0.30, green: 0.36, blue: 0.55, alpha: 1)
-            let darkBlue = NSColor(srgbRed: 0.20, green: 0.24, blue: 0.40, alpha: 1)
-            let paper = NSColor(srgbRed: 0.98, green: 0.95, blue: 0.86, alpha: 1)
-            let gold = NSColor(srgbRed: 0.93, green: 0.76, blue: 0.36, alpha: 1)
-            px(3, 6, 10, 1, paper)                   // borde de las hojas
+            let blue = rgb(97, 112, 157), spine = rgb(64, 82, 123), back = rgb(146, 162, 201)
+            let paper = rgb(250, 245, 228), gold = rgb(243, 203, 110)
+            px(5, 6, 9, 1, paper)
+            px(5, 2, 9, 4, blue)
+            px(9, 2, 1, 4, spine)
+            px(6, 3, 2, 2, back)                                  // texto de la contratapa
+            px(11, 4, 2, 1, gold); px(11, 2, 2, 1, gold)          // título y pie de la portada
             let cycle = t.truncatingRemainder(dividingBy: 5)
-            if cycle < 0.8 {
-                let p = cycle / 0.8                   // 0 → 1: la hoja cruza de derecha a izquierda
-                let col = CGFloat(10 - Int(p * 7))
-                let h = CGFloat(1 + Int(sin(p * .pi) * 2.5))
-                px(col, 7, 2, h, paper)
-                px(col, 7, 1, h, NSColor(srgbRed: 0.88, green: 0.84, blue: 0.74, alpha: 1))   // sombra de la hoja
+            if cycle < 0.8 {                                      // cada 5 s da vuelta una hoja (tapa un ojo)
+                let h = CGFloat(1 + Int(sin(cycle / 0.8 * .pi) * 2.5))
+                px(10, 7, 2, h, paper); px(10, 7, 1, h, rgb(228, 222, 201))
             }
-            px(3, 2, 4, 4, blue); px(9, 2, 4, 4, blue)
-            px(7, 2, 2, 4, darkBlue)                  // lomo
-            px(10, 4, 2, 1, gold); px(10, 2, 2, 1, gold)       // título y pie de la portada
-            px(4, 3, 2, 2, NSColor(srgbRed: 0.50, green: 0.56, blue: 0.74, alpha: 1))   // texto de la contratapa
-            px(2, 3, 1, 2); px(13, 3, 1, 2)          // manitos
+        }
+
+        // laptop vista desde atrás: tapa plateada con logo, base y manitos tecleando
+        if laptop {
+            px(6, 3, 7, 4, rgb(211, 209, 205))
+            px(9, 4, 1, 2, .white)                                // logo
+            px(5, 2, 9, 1, rgb(150, 148, 144))                    // base
+            let k = Int(t * 9) % 2
+            px(5, k == 0 ? 3 : 4, 1, 1); px(13, k == 1 ? 3 : 4, 1, 1)
         }
 
         // tornamesa de DJ: mueble oscuro, disco girando, luces que parpadean y manitos haciendo scratch
         if deck && !phone && !book {
             let wood = NSColor(white: 0.20, alpha: 1), top = NSColor(white: 0.36, alpha: 1)
-            px(0, 2, 16, 3, wood)                                       // mueble (más arriba: sentado baja 2 filas)
-            px(0, 5, 16, 1, top)                                        // cubierta
+            px(1, 2, 17, 3, wood)
+            px(1, 5, 17, 1, top)
             let spin = Int(t * 8) % 4
-            px(2, 5, 6, 1, ink)                                         // disco sobre la cubierta
-            px(3 + CGFloat(spin), 5, 1, 1, NSColor(srgbRed: 0.85, green: 0.25, blue: 0.25, alpha: 1))   // etiqueta que gira
-            px(10, 5, 3, 1, NSColor(white: 0.8, alpha: 1))              // brazo de la aguja
+            px(3, 5, 6, 1, ink)
+            px(4 + CGFloat(spin), 5, 1, 1, rgb(217, 64, 64))
+            px(11, 5, 3, 1, NSColor(white: 0.8, alpha: 1))
             let beat = Int(t * 4) % 2 == 0
-            px(10, 3, 1, 1, beat ? NSColor(srgbRed: 0.3, green: 0.9, blue: 0.4, alpha: 1) : top)          // luces
-            px(12, 3, 1, 1, beat ? top : NSColor(srgbRed: 0.95, green: 0.75, blue: 0.2, alpha: 1))
-            px(14, 3, 1, 1, NSColor(srgbRed: 0.85, green: 0.25, blue: 0.25, alpha: 1))
-            px(2, 3, 5, 1, NSColor(white: 0.28, alpha: 1))              // ranura del mixer
+            px(11, 3, 1, 1, beat ? rgb(77, 230, 102) : top)
+            px(13, 3, 1, 1, beat ? top : rgb(242, 191, 51))
+            px(15, 3, 1, 1, rgb(217, 64, 64))
+            px(3, 3, 5, 1, NSColor(white: 0.28, alpha: 1))
             let scratch = CGFloat(Int(t * 6) % 2)
-            px(1 + scratch * 2, 6, 2, 1); px(13, 6, 2, 1)               // manitos: una hace scratch, otra en la consola
-        }
-
-        // laptop vista desde atrás: tapa plateada con logo, base y manitos tecleando
-        if laptop {
-            px(4, 2, 8, 5, NSColor(white: 0.78, alpha: 1))
-            px(4, 2, 8, 1, NSColor(white: 0.62, alpha: 1))    // bisagra
-            px(7, 4, 2, 2, NSColor(white: 0.95, alpha: 1))    // logo
-            px(3, 1, 10, 1, NSColor(white: 0.35, alpha: 1))   // base
-            let k = Int(t * 9) % 2
-            px(3, k == 0 ? 3 : 2, 1, 2); px(12, k == 1 ? 3 : 2, 1, 2)
+            px(2 + scratch * 2, 6, 2, 1); px(14, 6, 2, 1)
         }
 
         // cámara de fotos frente a la cara: sube, apunta y dispara el flash
         if cam {
             let e = t - cameraStart
-            let lift: CGFloat = e < 0.25 ? -3 : (e > 1.9 ? -2 : 0)   // la sube al principio y la baja al final
-            let dark = NSColor(white: 0.22, alpha: 1)
-            px(4, 5 + lift, 8, 5, dark)                                   // cuerpo
-            px(5, 10 + lift, 2, 1, NSColor(white: 0.38, alpha: 1))       // flash
-            px(10, 10 + lift, 1, 1, NSColor(srgbRed: 0.85, green: 0.25, blue: 0.20, alpha: 1))   // botón
-            px(6, 6 + lift, 4, 3, NSColor(white: 0.55, alpha: 1))        // aro del lente
-            px(7, 5 + lift, 2, 5, NSColor(white: 0.55, alpha: 1))
-            px(7, 6 + lift, 2, 3, NSColor(white: 0.10, alpha: 1))        // lente
-            px(8, 8 + lift, 1, 1, NSColor(white: 0.85, alpha: 1))        // brillo del lente
-            px(3, 6 + lift, 1, 2); px(12, 6 + lift, 1, 2)                 // manitos
-            if e > 0.9 && e < 1.2 {                                       // ¡flash!
-                let yellow = NSColor(srgbRed: 1.0, green: 0.93, blue: 0.55, alpha: 1)
-                px(5, 10 + lift, 2, 1, .white)
-                px(5, 11 + lift, 2, 1, yellow); px(4, 10 + lift, 1, 1, yellow); px(7, 10 + lift, 1, 1, yellow)
-                px(3, 12 + lift, 1, 1, yellow); px(8, 12 + lift, 1, 1, yellow); px(5, 13 + lift, 2, 1, yellow)
+            let lift: CGFloat = e < 0.25 ? -3 : (e > 1.9 ? -2 : 0)
+            let dark = rgb(72, 72, 72), ring = rgb(157, 157, 157)
+            let flash = e > 0.9 && e < 1.2
+            px(6, 5 + lift, 7, 5, dark)                           // cuerpo
+            px(7, 5 + lift, 5, 5, ring)                           // aro del lente
+            px(7, 5 + lift, 1, 1, dark); px(11, 5 + lift, 1, 1, dark); px(7, 9 + lift, 1, 1, dark); px(11, 9 + lift, 1, 1, dark)
+            px(8, 6 + lift, 3, 3, rgb(34, 34, 34))                // lente
+            px(10, 8 + lift, 1, 1, rgb(222, 222, 222))            // brillo
+            px(7, 10 + lift, 2, 1, flash ? .white : rgb(114, 116, 118))   // flash
+            px(11, 10 + lift, 1, 1, rgb(227, 88, 65))             // botón
+            if flash {
+                let yellow = rgb(255, 238, 158)
+                px(7, 13 + lift, 2, 1, yellow); px(5, 12 + lift, 1, 1, yellow); px(10, 12 + lift, 1, 1, yellow)
                 NSColor(white: 1, alpha: 0.45).setFill(); bounds.fill(using: .sourceAtop)
             }
         }
 
-        // escoba barriendo, con polvo pixelado
-        // pincel pintando: sube y baja, con la punta del color de la carpeta y manchitas en el suelo
-        if cleaning && tool == .brush {
-            let sw = CGFloat(Int((sin(t * 10) * 1.2).rounded()))
-            let wood = NSColor(srgbRed: 0.55, green: 0.36, blue: 0.20, alpha: 1)
-            px(14, 9 + sw, 1, 1, wood); px(14, 8 + sw, 1, 1, wood); px(15, 7 + sw, 1, 1, wood)
-            px(15, 6 + sw, 1, 1, NSColor(white: 0.70, alpha: 1))       // virola metálica
-            px(15, 4 + sw, 1, 2, paintColor)                            // punta con pintura
-            for i in 0..<3 {                                            // manchas de pintura en el suelo
-                let ph = (t * 1.5 + Double(i) / 3).truncatingRemainder(dividingBy: 1)
-                let x = CGFloat(13 - i * 2) - sweepDir * CGFloat(Int(ph * 2))
-                px(x, 0, 2, 1, paintColor.withAlphaComponent(CGFloat(1 - ph) * 0.8))
+        // cuerda para saltar: pasa por arriba, adelante, por debajo (y él salta) y por detrás
+        if roping {
+            let pink = rgb(240, 143, 157)
+            switch ropeFrame {
+            case 0: px(3, 7, 1, 7, pink); px(15, 7, 1, 7, pink); px(3, 13, 13, 1, pink)        // arriba de la cabeza
+            case 1: px(3, 1, 1, 4, pink); px(15, 1, 1, 4, pink); px(3, 1, 13, 1, pink)         // adelante, a la altura de los pies
+            case 2: px(3, -1, 1, 6, pink); px(15, -1, 1, 6, pink); px(3, -1, 13, 1, pink)      // por debajo: está en el aire
+            default: px(2, 5, 1, 2, pink); px(16, 5, 1, 2, pink)                                // por detrás: solo asoman las puntas
             }
-            if Int(t * 4) % 3 == 0 { px(15, 3 + sw, 1, 1, paintColor.withAlphaComponent(0.7)) }   // gota
         }
 
-        // basurero gris al lado: la tapa se abre y cae un papelito cada tanto
-        if cleaning && tool == .trash {
-            let bin = NSColor(white: 0.55, alpha: 1), binDark = NSColor(white: 0.40, alpha: 1)
-            let open = Int(t * 3) % 2 == 0
-            px(12, 0, 4, 4, bin)
-            px(13, 1, 1, 2, binDark); px(15, 1, 1, 2, binDark)     // ranuras
-            if open { px(15, 4, 1, 3, binDark) }                    // tapa levantada
-            else { px(11, 4, 6, 1, binDark); px(13, 5, 2, 1, binDark) }
-            let ph = (t * 1.6).truncatingRemainder(dividingBy: 1)
-            if open { px(13, 4 + CGFloat(Int((1 - ph) * 2)), 1, 1, NSColor(white: 0.97, alpha: 1)) }   // papelito cayendo
-        }
-
-        // caja de cartón con una tarjeta SD pintada, cargada con los dos brazos
-        if cleaning && tool == .box {
-            let bob = CGFloat(Int(t * 6) % 2)
-            let card = NSColor(srgbRed: 0.72, green: 0.52, blue: 0.30, alpha: 1)
-            let dark = NSColor(srgbRed: 0.55, green: 0.38, blue: 0.20, alpha: 1)
-            px(3, 2 + bob, 10, 4, card)
-            px(3, 5 + bob, 10, 1, dark)                   // tapas
-            px(7, 5 + bob, 2, 1, NSColor(srgbRed: 0.85, green: 0.75, blue: 0.55, alpha: 1))   // cinta
-            px(10, 2 + bob, 2, 2, NSColor(srgbRed: 0.25, green: 0.30, blue: 0.40, alpha: 1))  // etiqueta: una tarjetita SD
-            px(11, 3 + bob, 1, 1, card)                   // con su esquina cortada
-            px(2, 3 + bob, 1, 2); px(13, 3 + bob, 1, 2)   // manitos sosteniéndola
-        }
-
-        if cleaning && tool == .broom {
-            let swing = Int((sin(t * 12) * 1.2).rounded())
-            let fx = 12 + swing
-            let wood = NSColor(srgbRed: 0.55, green: 0.36, blue: 0.20, alpha: 1)
-            for i in 0..<8 {                            // mango en escalera, de la mano al cepillo
-                let x = 14 + Int((Double(fx - 14) * Double(i) / 7).rounded())
-                px(CGFloat(x), CGFloat(10 - i), 1, 1, wood)
-            }
-            let tan = NSColor(srgbRed: 0.88, green: 0.72, blue: 0.36, alpha: 1)
-            let darkTan = NSColor(srgbRed: 0.65, green: 0.48, blue: 0.22, alpha: 1)
-            px(CGFloat(fx - 1), 2, 3, 1, NSColor(srgbRed: 0.75, green: 0.20, blue: 0.20, alpha: 1))   // amarra
-            px(CGFloat(fx - 1), 1, 3, 1, tan)
-            px(CGFloat(fx - 2), 0, 5, 1, tan)
-            px(CGFloat(fx - 1), 0, 1, 1, darkTan); px(CGFloat(fx + 1), 0, 1, 1, darkTan)
-            for i in 0..<3 {
+        // escoba (ordenar o barrer por gusto): mango en diagonal desde la mano derecha, amarra roja y cerdas
+        if sweeping {
+            let wood = rgb(158, 111, 66)
+            let s = CGFloat(Int((sin(t * 12) * 1.2).rounded()))  // el cepillo va y viene
+            px(16, 7, 1, 2, wood); px(15, 5, 1, 2, wood); px(14 + s, 3, 1, 2, wood)
+            px(13 + s, 2, 2, 1, rgb(205, 72, 68)); px(15 + s, 2, 1, 1, rgb(196, 96, 93))
+            px(13 + s, 1, 3, 1, rgb(229, 195, 110))
+            px(13 + s, 0, 1, 1, rgb(189, 176, 150)); px(14 + s, 0, 1, 1, rgb(180, 141, 75)); px(15 + s, 0, 2, 1, rgb(228, 195, 107))
+            for i in 0..<3 {                                      // polvito
                 let ph = (t * 2 + Double(i) / 3).truncatingRemainder(dividingBy: 1)
-                let x = CGFloat(fx + (i - 1) * 2) - sweepDir * CGFloat(Int(ph * 2.5))
+                let x = 12 + CGFloat(i) - sweepDir * CGFloat(Int(ph * 2.5))
                 px(x, CGFloat(Int(ph * 3)), 1, 1, NSColor(white: 0.6, alpha: (1 - ph) * 0.7))
             }
         }
 
-        // tela de araña pixelada en la esquina de la cabeza; crece con el tiempo sin interacción
-        if webLevel > 0 {
-            let silk = NSColor(white: 1, alpha: 0.75)
-            var cells: [(Int, Int)] = []            // (fila, columna) desde la esquina
-            let reach = webLevel < 0.5 ? 2 : 4       // los hilos de los bordes crecen
-            for i in 0...reach { cells.append((0, i)); cells.append((i, 0)) }
-            if webLevel >= 0.5 { cells += [(1, 3), (2, 2), (3, 1)] }   // un arco cruzando la esquina
-            if webLevel >= 1 { cells.append((0, 5)) }                  // de aquí cuelga la araña
-            for (r, c) in cells { px(CGFloat(2 + c), top - 1 - CGFloat(r), 1, 1, silk) }
-            if webLevel >= 1 {
-                // arañita colgando de su hilo entre los ojos, que sube y baja
-                let drop = Int(t) % 2
-                if drop > 0 { px(7, top - 2, 1, 1, silk) }
-                let sy = top - 2 - CGFloat(drop)
-                px(7, sy, 2, 1, ink)
+        // pincel pintando: sube y baja, con la punta del color de la carpeta y manchitas en el suelo
+        if cleaning && tool == .brush {
+            let sw = CGFloat(Int((sin(t * 10) * 1.2).rounded()))
+            let wood = rgb(160, 111, 67)
+            px(16, 7 + sw, 1, 2, wood); px(17, 6 + sw, 1, 1, wood)
+            px(17, 5 + sw, 1, 1, rgb(192, 192, 192))              // virola metálica
+            px(17, 3 + sw, 1, 2, paintColor)                      // punta con pintura
+            for (i, x) in [CGFloat(9), 12, 14].enumerated() {      // manchas de pintura en el suelo
+                let ph = (t * 1.5 + Double(i) / 3).truncatingRemainder(dividingBy: 1)
+                px(x - sweepDir * CGFloat(Int(ph * 2)), 0, 2, 1, paintColor.withAlphaComponent(CGFloat(1 - ph) * 0.7))
             }
+            if Int(t * 4) % 3 == 0 { px(17, 2 + sw, 1, 1, paintColor.withAlphaComponent(0.7)) }   // gota
         }
 
-    }
+        // basurero gris al lado: la tapa se abre y cae un papelito cada tanto
+        if cleaning && tool == .trash {
+            let bin = rgb(157, 157, 157), binDark = rgb(120, 120, 120)
+            let open = Int(t * 3) % 2 == 0
+            px(14, 0, 4, 4, bin)
+            px(15, 1, 1, 2, binDark); px(17, 1, 1, 2, binDark)   // ranuras
+            if open { px(17, 4, 1, 3, binDark) }                  // tapa levantada
+            else { px(13, 4, 5, 1, binDark); px(15, 5, 2, 1, binDark) }
+            let ph = (t * 1.6).truncatingRemainder(dividingBy: 1)
+            if open { px(15, 4 + CGFloat(Int((1 - ph) * 2)), 1, 1, NSColor(white: 0.97, alpha: 1)) }
+        }
 
+        // caja de cartón con una tarjeta SD pintada, cargada con los dos brazos
+        if boxing {
+            let bob = CGFloat(Int(t * 6) % 2)
+            px(5, 2 + bob, 9, 3, rgb(198, 150, 92))
+            px(5, 5 + bob, 9, 1, rgb(158, 116, 64))               // tapas
+            px(9, 5 + bob, 1, 1, rgb(224, 202, 156))              // cinta
+            px(11, 3 + bob, 1, 1, rgb(83, 97, 120)); px(11, 2 + bob, 2, 1, rgb(83, 97, 120))   // tarjetita SD
+        }
+
+        // tela de araña en la esquina de la cabeza; crece con el tiempo sin interacción
+        if webLevel > 0 {
+            let silk = NSColor(white: 0.93, alpha: 0.9)
+            if webLevel < 0.5 {
+                px(5, headTop, 3, 1, silk); px(5, headTop - 2, 1, 2, silk)
+            } else {
+                px(5, headTop, 6, 1, silk); px(5, headTop - 4, 1, 4, silk)          // bordes
+                px(6, headTop - 3, 1, 1, silk); px(7, headTop - 2, 1, 1, silk); px(8, headTop - 1, 1, 1, silk)   // arco
+                if webLevel >= 1 {                                // arañita colgando de su hilo, que sube y baja
+                    let drop = CGFloat(Int(t) % 2)
+                    px(9, headTop - 1, 1, 1, silk)
+                    if drop > 0 { px(9, headTop - 2, 1, 1, silk) }
+                    px(9, headTop - 2 - drop, 1, 1, rgb(34, 28, 24))
+                }
+            }
+        }
+    }
 }

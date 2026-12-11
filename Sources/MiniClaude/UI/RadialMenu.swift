@@ -15,6 +15,8 @@ struct RadialItem {
     var on = false                          // interruptor encendido u opción elegida: punto naranjo
     var children: [RadialItem] = []
     var action: (() -> Void)? = nil
+    var tint: NSColor? = nil                // color de los pixeles "o" del ícono (por defecto naranjo)
+    var eyes: NSColor? = nil                // color de los pixeles "e" (ojos del Clad en miniatura)
 }
 
 /// Íconos de las burbujas, con el mismo lenguaje que el cuerpo: pixeles cuadrados, tinta y naranjo
@@ -470,6 +472,29 @@ final class RadialMenu: NSView {
             RadialItem(label: "Modelo", icon: RadialIcons.sparkle, enabled: aiEnabled && AI.isClaude && hasClaude,
                        note: !aiEnabled ? "La IA está apagada" : (AI.isClaude ? "Ahora: " + ModelPrefs.title : "Solo con Claude Code"),
                        children: modelRow),
+            RadialItem(label: "Apariencia", icon: PetLook.miniIcon,
+                       note: PetLook.palette.name + " · " + (PetLook.sizes.first { $0.id == PetLook.sizeID }?.label ?? "Normal").lowercased(),
+                       children: [
+                RadialItem(label: "Color", icon: PetLook.miniIcon, note: PetLook.palette.name,
+                           children: PetLook.palettes.map { c in
+                    RadialItem(label: c.name, icon: PetLook.miniIcon, on: PetLook.colorID == c.id, action: {
+                        PetLook.colorID = c.id; p.needsDisplay = true; p.onSleepChange?(p.sleepMode); p.say("✨", 1)
+                    }, tint: c.body, eyes: c.eyes)
+                }, tint: PetLook.body, eyes: PetLook.eyes),
+                RadialItem(label: "Tamaño", text: "Aa", note: PetLook.sizes.first { $0.id == PetLook.sizeID }?.label,
+                           children: PetLook.sizes.map { s in
+                    RadialItem(label: s.label, text: s.label, on: PetLook.sizeID == s.id, action: {
+                        PetLook.sizeID = s.id; p.applySize(); p.say("¡" + s.label.lowercased() + "!", 1.2)
+                    })
+                }),
+                RadialItem(label: "Reacciona al puntero", text: "↖︎",
+                           note: "Desde qué distancia te sigue · " + (PetLook.reaches.first { $0.id == PetLook.reachID }?.label ?? "Normal"),
+                           children: PetLook.reaches.map { r in
+                    RadialItem(label: r.label, text: r.short,
+                               note: r.id == "encima" ? "Casi no se mueve por el cursor" : "Hasta unos \(Int(r.radius)) puntos",
+                               on: PetLook.reachID == r.id, action: { PetLook.reachID = r.id; p.say("👀", 1) })
+                })
+            ], tint: PetLook.body, eyes: PetLook.eyes),
             RadialItem(label: "Abrir al iniciar sesión", icon: RadialIcons.power, enabled: isApp,
                        note: isApp ? (login ? "Activado" : "Desactivado") : "Solo funciona como app instalada", on: login,
                        action: { p.toggleLoginItem() }),
@@ -769,7 +794,8 @@ final class RadialMenu: NSView {
                 for (k, ch) in row.enumerated() {
                     switch ch {
                     case "#": fg.setFill()
-                    case "o": orange.setFill()
+                    case "o": (n.item.tint ?? orange).setFill()
+                    case "e": (n.item.eyes ?? fg).setFill()
                     default: continue
                     }
                     NSRect(x: ox + CGFloat(k) * cell, y: oy - CGFloat(j + 1) * cell, width: cell, height: cell).fill()

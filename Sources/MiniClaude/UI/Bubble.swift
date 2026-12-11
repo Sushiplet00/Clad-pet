@@ -7,7 +7,7 @@ final class BubbleView: NSView {
     var color = ink
     static let font = NSFont.boldSystemFont(ofSize: 13)
     static let maxTextWidth: CGFloat = 230
-    static let pad = U                              // grosor del borde pixelado
+    static var pad: CGFloat { U }                              // grosor del borde pixelado
 
     static func layout(_ s: String) -> (NSSize, NSAttributedString) {
         let ps = NSMutableParagraphStyle(); ps.alignment = .center; ps.lineBreakMode = .byWordWrapping
