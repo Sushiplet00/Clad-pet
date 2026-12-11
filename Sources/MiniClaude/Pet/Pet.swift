@@ -39,6 +39,7 @@ final class Pet: NSView {
     var nextMediaCheck: CFTimeInterval = 0, nextBeat: CFTimeInterval = 0, nextChatter: CFTimeInterval = 0
     var audioOnSecs = 0, audioOffSecs = 0, soundOn = false
     lazy var chat = ChatWindow(pet: self)
+    lazy var radial = RadialMenu(pet: self)       // menú del clic derecho
     var menuOpen = false
     var sleepMode = false                          // modo dormir: no reacciona a nada hasta un clic izquierdo
     var sleepStart: CFTimeInterval = 0
@@ -123,7 +124,7 @@ final class Pet: NSView {
             Paint.saveLog(self.painted)
             var msg = "¡Listo! Pinté \(self.painted.count) carpeta(s):\n" + self.paintedNames.map { "• " + $0 }.joined(separator: "\n")
             if plan.skipped > 0 { msg += "\n\(plan.skipped) carpeta(s) tienen cosas muy mezcladas y las dejé sin color." }
-            msg += "\nPara quitarlos: clic derecho → Quitar colores (o escríbeme \"quita los colores de las carpetas\")."
+            msg += "\nPara quitarlos: clic derecho → Archivos → Deshacer → Quitar colores (o escríbeme \"quita los colores de las carpetas\")."
             self.mood = .happy; self.until = now + 1.5; self.hopV = 5; self.say("✨", 2)
             done(msg)
         }
@@ -168,7 +169,7 @@ final class Pet: NSView {
             }
             var msg = "¡Listo! Mandé \(moved.count) archivo(s) a \"\(plan.cardName)\" y liberé \(Offload.human(bytes)) en tu Mac.\nQuedaron en la carpeta \"Mini Claude\" de la tarjeta, ordenados por la carpeta de donde venían."
             if !failed.isEmpty { msg += "\nNo pude mover \(failed.count) (los dejé donde estaban): " + failed.prefix(5).joined(separator: ", ") }
-            msg += "\nPara traerlos de vuelta (con la tarjeta conectada): clic derecho → Traer de vuelta de la SD."
+            msg += "\nPara traerlos de vuelta (con la tarjeta conectada): clic derecho → Archivos → Deshacer → Traer de la SD."
             return msg
         }, done: done)
     }
@@ -210,7 +211,7 @@ final class Pet: NSView {
         let folders = Set(tidyDone.map { URL(fileURLWithPath: $0.to).deletingLastPathComponent().lastPathComponent })
         var msg = "¡Listo! Ordené \(tidyDone.count) archivo(s) en: \(folders.sorted().joined(separator: ", "))."
         if tidyFailed > 0 { msg += " \(tidyFailed) no se pudieron mover." }
-        msg += "\nSi no te gusta: clic derecho → Deshacer último orden."
+        msg += "\nSi no te gusta: clic derecho → Archivos → Deshacer → Deshacer orden por tipo."
         mood = .happy; until = now + 1.5; hopV = 5; say("✨", 2)
         onTidyDone?(msg); onTidyDone = nil
     }

@@ -320,57 +320,18 @@ extension Pet {
         return "🔎 Te abrí Spotify buscando \"\(search)\". Spotify no me deja elegir por ti, así que dale play a la playlist que más te guste."
     }
 
-    // menú
-    @objc func musicCommandFromMenu(_ sender: NSMenuItem) {
-        let reqs: [Int: Music.Request] = [6: .nowPlaying]
-        guard let r = reqs[sender.tag] else { return }
-        music(r) { [weak self] in self?.say($0, 4); self?.report($0) }
-    }
+    // menú radial
+    func nowPlayingFromMenu() { music(.nowPlaying) { [weak self] in self?.say($0, 4); self?.report($0) } }
 
-    @objc func moodFromMenu(_ sender: NSMenuItem) {
+    func moodFromMenu(_ title: String) {
         say("🎧 buscando…", 3)
-        music(.mood("pon algo para " + sender.title.lowercased())) { [weak self] in self?.say(String($0.prefix(60)), 4); self?.report($0) }
+        music(.mood("pon algo para " + title.lowercased())) { [weak self] in self?.say(String($0.prefix(60)), 4); self?.report($0) }
     }
 
-    @objc func djFromMenu() { music(.dj(!djMode)) { [weak self] in self?.report($0) } }
+    func djFromMenu() { music(.dj(!djMode)) { [weak self] in self?.report($0) } }
 
-    @objc func musicAppFromMenu(_ sender: NSMenuItem) {
-        Music.preferred = sender.tag == 1 ? .spotify : .music
-        say("uso \(Music.preferred.label) 🎵", 2)
-    }
-
-    func musicMenu() -> NSMenuItem {
-        let item = NSMenuItem(title: "Música 🎵", action: nil, keyEquivalent: "")
-        let m = NSMenu()
-        // Sin pausa, saltar ni volumen: eso se maneja en la app de música (a pedido del usuario)
-        for (title, tag) in [("¿Qué suena?", 6)] {
-            let it = NSMenuItem(title: title, action: #selector(musicCommandFromMenu(_:)), keyEquivalent: "")
-            it.target = self; it.tag = tag; m.addItem(it)
-        }
-        m.addItem(.separator())
-        let moodItem = NSMenuItem(title: "Pon algo para…", action: nil, keyEquivalent: "")
-        let moodMenu = NSMenu()
-        for t in ["Concentrarme", "Relajarme", "Entrenar", "Una fiesta"] {
-            let it = NSMenuItem(title: t, action: #selector(moodFromMenu(_:)), keyEquivalent: "")
-            it.target = self; moodMenu.addItem(it)
-        }
-        moodItem.submenu = moodMenu
-        m.addItem(moodItem)
-        m.addItem(.separator())
-        let dj = NSMenuItem(title: "Modo DJ 🎧", action: #selector(djFromMenu), keyEquivalent: "")
-        dj.target = self; dj.state = djMode ? .on : .off
-        m.addItem(dj)
-        m.addItem(.separator())
-        let appItem = NSMenuItem(title: "App por defecto", action: nil, keyEquivalent: "")
-        let appMenu = NSMenu(); appMenu.autoenablesItems = false
-        for (p, tag) in [(Music.Player.spotify, 1), (.music, 2)] {
-            let it = NSMenuItem(title: p.label + (p.installed ? "" : " (no instalada)"), action: #selector(musicAppFromMenu(_:)), keyEquivalent: "")
-            it.target = self; it.tag = tag; it.state = Music.preferred == p ? .on : .off; it.isEnabled = p.installed
-            appMenu.addItem(it)
-        }
-        appItem.submenu = appMenu
-        m.addItem(appItem)
-        item.submenu = m
-        return item
+    func musicAppFromMenu(_ p: Music.Player) {
+        Music.preferred = p
+        say("uso \(p.label) 🎵", 2)
     }
 }

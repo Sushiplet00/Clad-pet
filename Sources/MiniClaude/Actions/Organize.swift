@@ -211,7 +211,7 @@ extension Pet {
             if !doneMoves.isEmpty { Organize.push(.init(moves: doneMoves, createdDirs: Array(created))) }
             var msg = "¡Listo! Organicé \(doneMoves.count) archivo(s) de \(plan.rootName) en \(plan.groups.count) carpeta(s)."
             if failed > 0 { msg += " \(failed) ya no estaban o el destino estaba ocupado, así que los dejé." }
-            msg += "\nPara volver atrás: clic derecho → Organizar por proyecto → Deshacer organización (se puede varias veces)."
+            msg += "\nPara volver atrás: clic derecho → Archivos → Deshacer → Deshacer organización (se puede varias veces)."
             self.mood = .happy; self.until = now + 1.5; self.hopV = 5; self.say("✨", 2)
             done(msg)
         }

@@ -10,7 +10,7 @@ enum Claude {
         case disabled, notInstalled, needsLogin(String), failed(String)
         var message: String {
             switch self {
-            case .disabled: return "La IA está apagada (clic derecho → Usar IA)."
+            case .disabled: return "La IA está apagada (clic derecho → Ajustes → IA)."
             case .notInstalled: return "No encontré el comando `claude`. Instala Claude Code para usar la IA."
             case .needsLogin(let m): return m + "\n\nAbre la Terminal y corre:  claude auth login"
             case .failed(let m): return m.isEmpty ? "Algo falló al llamar a Claude." : m

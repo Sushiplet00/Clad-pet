@@ -1,0 +1,788 @@
+import Cocoa
+import ServiceManagement
+
+// MARK: - Menú radial (clic derecho): burbujas que salen de Mini Claude, en vez de un NSMenu
+// Las acciones son las mismas de siempre; solo cambia cómo se llega a ellas.
+// Ojo: VoiceOver no lee estas burbujas (el NSMenu sí lo hacía).
+
+/// Una burbuja del menú. Los íconos son pixel art escrito como texto: "#" tinta, "o" naranjo, "." vacío
+struct RadialItem {
+    var label: String
+    var icon: [String] = []
+    var text: String? = nil                 // burbuja con texto en vez de ícono (ej. "500 MB")
+    var enabled = true
+    var note: String? = nil                 // segunda línea de la etiqueta: por qué está apagada o un detalle
+    var on = false                          // interruptor encendido u opción elegida: punto naranjo
+    var children: [RadialItem] = []
+    var action: (() -> Void)? = nil
+}
+
+/// Íconos de las burbujas, con el mismo lenguaje que el cuerpo: pixeles cuadrados, tinta y naranjo
+enum RadialIcons {
+    static let folder = [
+        ".###.......",
+        "#...######.",
+        "###########",
+        "#.........#",
+        "#.........#",
+        "#.........#",
+        "#.........#",
+        "###########"]
+    static let pencil = [
+        "........##.",
+        ".......#..#",
+        "......#..#.",
+        ".....#..#..",
+        "....#..#...",
+        "...#..#....",
+        "..#..#.....",
+        ".#oo#......",
+        ".#o#.......",
+        ".##........"]
+    static let search = [
+        "..####.....",
+        ".#....#....",
+        "#......#...",
+        "#......#...",
+        "#......#...",
+        "#......#...",
+        ".#....#....",
+        "..####o#...",
+        ".......##..",
+        "........##.",
+        ".........##"]
+    static let sun = [
+        ".....#.....",
+        ".#.......#.",
+        "...#####...",
+        "..#ooooo#..",
+        "#.#ooooo#.#",
+        "..#ooooo#..",
+        "...#####...",
+        ".#.......#.",
+        ".....#....."]
+    static let music = [
+        "...#######.",
+        "...#######.",
+        "...#.....#.",
+        "...#.....#.",
+        "...#.....#.",
+        ".###...###.",
+        "####..####.",
+        ".##....##.."]
+    static let gear = [
+        "....###....",
+        ".#.#####.#.",
+        "..#######..",
+        ".###...###.",
+        "####.o.####",
+        ".###...###.",
+        "..#######..",
+        ".#.#####.#.",
+        "....###...."]
+    static let broom = [
+        "........##.",
+        ".......##..",
+        "......##...",
+        ".....##....",
+        "...oooo....",
+        "..######...",
+        ".#.#.#.#...",
+        "#.#.#.#....",
+        "#.#.#.#...."]
+    static let brush = [
+        ".......###.",
+        "......####.",
+        ".....####..",
+        "....o###...",
+        "...ooo#....",
+        "..ooo......",
+        ".ooo.......",
+        "oo........."]
+    static let card = [
+        "..######.",
+        ".#......#",
+        "#.o.o.o.#",
+        "#.o.o.o.#",
+        "#.......#",
+        "#.......#",
+        "#.......#",
+        "#.......#",
+        "#########"]
+    static let sparkle = [
+        "....#......",
+        "...###.....",
+        "....#...o..",
+        ".......ooo.",
+        "..#.....o..",
+        ".###.......",
+        "..#...#....",
+        ".....###...",
+        "......#...."]
+    static let undo = [
+        "..#........",
+        ".##........",
+        "#######....",
+        ".##....#...",
+        "..#.....#..",
+        "........#..",
+        "........#..",
+        ".......#...",
+        "..#####...."]
+    static let chat = [
+        ".#########.",
+        "#.........#",
+        "#.o..o..o.#",
+        "#.........#",
+        ".###.#####.",
+        "...#.#.....",
+        "...##......"]
+    static let paper = [
+        "##########.",
+        "#........##",
+        "#.oooo.#.##",
+        "#......#.##",
+        "#.####.#.##",
+        "#........##",
+        "#.######.##",
+        "#........##",
+        "##########."]
+    static let chip = [
+        "..#.#.#..",
+        ".#######.",
+        "##.....##",
+        ".#.ooo.#.",
+        "##.ooo.##",
+        ".#.ooo.#.",
+        "##.....##",
+        ".#######.",
+        "..#.#.#.."]
+    static let ruler = [
+        "###########",
+        "#.#.#.#.#.#",
+        "#.#...#...#",
+        "#.........#",
+        "###########"]
+    static let trash = [
+        "...###...",
+        "#########",
+        ".#.....#.",
+        ".#.#.#.#.",
+        ".#.#.#.#.",
+        ".#.#.#.#.",
+        ".#.....#.",
+        "..#####.."]
+    static let door = [
+        "######...",
+        "#....#...",
+        "#....#...",
+        "#..o.#.#.",
+        "#....#.##",
+        "#....####",
+        "#....#.##",
+        "#....#.#.",
+        "######..."]
+    static let mail = [
+        "###########",
+        "##.......##",
+        "#.#.....#.#",
+        "#..#...#..#",
+        "#...#o#...#",
+        "#....#....#",
+        "#.........#",
+        "###########"]
+    static let headphones = [
+        "..#######..",
+        ".#.......#.",
+        "#.........#",
+        "#.........#",
+        "##.......##",
+        "#o#.....#o#",
+        "#o#.....#o#",
+        ".#.......#."]
+    static let power = [
+        ".....#.....",
+        "..#..#..#..",
+        ".#...#...#.",
+        "#....#....#",
+        "#.........#",
+        "#.........#",
+        ".#.......#.",
+        "..#######.."]
+}
+
+/// Panel sin bordes que sí puede recibir teclas (para cerrar con Esc)
+final class RadialPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
+/// Ventana transparente del tamaño de la pantalla, encima de todo, con las burbujas.
+/// Las burbujas principales salen en un arco hacia arriba (Mini Claude vive pegado al borde de abajo).
+/// Cada burbuja mantiene siempre su dirección: si no cabe (en una esquina o junto al Dock), el arco
+/// entero se corre lo justo, en vez de girar o reordenarse. Así la mano aprende dónde está cada cosa.
+final class RadialMenu: NSView {
+    unowned let pet: Pet
+    let panel: RadialPanel
+
+    struct Node {
+        var item: RadialItem
+        var pos: CGPoint                    // dónde termina
+        var from: CGPoint                   // de dónde sale (el centro o la burbuja madre)
+        var r: CGFloat
+        var born: CFTimeInterval
+        var delay: Double
+    }
+    var levels: [[Node]] = []               // 0 = principales; 1, 2… = las que salen de la elegida
+    var path: [Int] = []                    // qué burbuja está abierta en cada nivel
+    var hub = CGPoint.zero                  // centro del arco principal
+    var petHub = CGPoint.zero               // centro del cuerpo de Mini Claude
+    var petRect = NSRect.zero
+    var area = NSRect.zero                  // donde caben las burbujas (sin la barra de menús)
+    var hover: (level: Int, index: Int)?
+    var hoverPet = false
+    var wiggle: (level: Int, index: Int, until: CFTimeInterval)?
+    var anim: Timer?
+    var lastDirty = NSRect.zero
+    var labelRect = NSRect.zero             // la etiqueta puede salir de la zona de burbujas: se redibuja aparte
+    var previousApp: NSRunningApplication?  // a quién devolverle el foco al cerrar
+    let mainR: CGFloat = 23, subR: CGFloat = 20
+    /// Cuánto tarda en salir cada burbuja (nada con "Reducir movimiento")
+    var popTime: Double { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.001 : 0.22 }
+
+    init(pet: Pet) {
+        self.pet = pet
+        panel = RadialPanel(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: .borderless, backing: .buffered, defer: true)
+        super.init(frame: .zero)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .popUpMenu                 // encima del Dock, igual que un menú normal
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.acceptsMouseMovedEvents = true
+        panel.ignoresMouseEvents = false         // recibe clics en toda la pantalla: un clic afuera lo cierra
+        panel.contentView = self
+        NotificationCenter.default.addObserver(self, selector: #selector(lostFocus), name: NSApplication.didResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(lostFocus), name: NSWindow.didResignKeyNotification, object: panel)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    var isOpen: Bool { panel.isVisible }
+    /// Te fuiste a otra app (⌘Tab, clic en el Dock): se cierra sin devolver el foco, ya lo tiene otra
+    @objc func lostFocus() { close(restoreFocus: false) }
+
+    func toggle() { if isOpen { close() } else { open() } }
+
+    // MARK: Qué hay en cada burbuja (se arma de nuevo cada vez que se abre, con el estado del momento)
+
+    func buildItems() -> [RadialItem] {
+        let p = pet
+        let busy = p.mood == .clean                   // mientras barre o pinta no se empieza otra tarea
+        let busyNote: String? = busy ? "Espera que termine lo que estoy haciendo" : nil
+        let hasClaude = ChatWindow.claudePath() != nil
+
+        // Archivos
+        let undos: [RadialItem] = [
+            RadialItem(label: "Deshacer orden por tipo", icon: RadialIcons.broom, enabled: Tidy.canUndo && !busy,
+                       note: busy ? busyNote : (Tidy.canUndo ? nil : "No hay orden que deshacer"), action: { p.undoFromMenu() }),
+            RadialItem(label: "Deshacer organización", icon: RadialIcons.folder, enabled: Organize.canUndo && !busy,
+                       note: busy ? busyNote : (Organize.canUndo ? "Se puede varias veces" : "No hay organización que deshacer"),
+                       action: { p.organizeUndoFromMenu() }),
+            RadialItem(label: "Quitar colores", icon: RadialIcons.brush, enabled: Paint.canUndo && !busy,
+                       note: busy ? busyNote : (Paint.canUndo ? nil : "No hay colores míos"), action: { p.unpaintFromMenu() }),
+            RadialItem(label: "Traer de la SD", icon: RadialIcons.card, enabled: Offload.canUndo && !busy,
+                       note: busy ? busyNote : (Offload.canUndo ? "Con la tarjeta conectada" : "No hay archivos míos en la tarjeta"),
+                       action: { p.offloadUndoFromMenu() }),
+            RadialItem(label: p.lastTrashed.isEmpty ? "Sacar de la papelera" : "Sacar de la papelera (\(p.lastTrashed.count))",
+                       icon: RadialIcons.trash, enabled: !p.lastTrashed.isEmpty,
+                       note: p.lastTrashed.isEmpty ? "No he tirado nada a la papelera" : nil, action: { p.restoreTrash() })]
+        let canUndoAny = undos.contains { $0.enabled }
+        let undo = RadialItem(label: "Deshacer", icon: RadialIcons.undo, enabled: canUndoAny,
+                              note: canUndoAny ? nil : (busy ? busyNote : "No hay nada que deshacer"), children: undos)
+
+        func org(_ key: String, _ where_: String) -> [RadialItem] {
+            [RadialItem(label: "\(where_) por proyecto", icon: RadialIcons.folder, enabled: !busy, note: busyNote ?? "Con IA: por tema, solo con los nombres",
+                        action: { p.organizeFromMenu(key + "-p", title: "\(where_) por proyecto") }),
+             RadialItem(label: "\(where_) por fecha", text: "mes", enabled: !busy, note: busyNote ?? "Una carpeta por año y mes",
+                        action: { p.organizeFromMenu(key + "-d", title: "\(where_) por fecha") })]
+        }
+        let organize = RadialItem(label: "Organizar", icon: RadialIcons.folder, enabled: !busy, note: busyNote, children: [
+            RadialItem(label: "Escritorio", text: "Esc", children: org("desk", "Escritorio")),
+            RadialItem(label: "Descargas", text: "Desc", children: org("down", "Descargas"))])
+
+        let files = RadialItem(label: "Archivos", icon: RadialIcons.folder, children: [
+            RadialItem(label: "Ordenar escritorio por tipo", icon: RadialIcons.broom, enabled: !busy, note: busyNote, action: { p.tidyFromMenu() }),
+            organize,
+            RadialItem(label: "Colorear carpetas", icon: RadialIcons.brush, enabled: !busy, note: busyNote, action: { p.paintFromMenu() }),
+            RadialItem(label: "Sugerir papelera", icon: RadialIcons.trash, enabled: !busy,
+                       note: busyNote ?? "Lo que no abres hace más de \(Unused.days) días", action: { p.unusedFromMenu() }),
+            RadialItem(label: "Mandar pesados a la SD", icon: RadialIcons.card, enabled: !busy,
+                       note: busyNote ?? "Más de \(Offload.human(Offload.threshold)) (se cambia en Ajustes)", action: { p.offloadFromMenu() }),
+            RadialItem(label: "Limpiar caché", icon: RadialIcons.sparkle, enabled: !busy, note: busyNote, action: { p.cacheFromMenu() }),
+            undo])
+
+        // Texto copiado
+        let write = RadialItem(label: "Texto", icon: RadialIcons.pencil, note: "Lo que tengas copiado", children: [
+            RadialItem(label: "Corregir", icon: RadialIcons.pencil, note: "Ortografía y gramática del texto copiado",
+                       action: { p.writeFromMenu("fix", title: "Corregir") }),
+            RadialItem(label: "Más formal", text: "Ud.", action: { p.writeFromMenu("formal", title: "Más formal") }),
+            RadialItem(label: "Más cercano", text: "hola", action: { p.writeFromMenu("casual", title: "Más cercano") }),
+            RadialItem(label: "Más corto", text: "corto", action: { p.writeFromMenu("shorter", title: "Más corto") }),
+            RadialItem(label: "Redactar algo nuevo", icon: RadialIcons.paper, action: { p.writeFromMenu("draft", title: "Redactar") }),
+            RadialItem(label: "Resumir la web copiada", text: "www", note: "Usa el link que tengas copiado", action: { p.webFromMenu() })])
+
+        // Buscar y preguntar
+        let search = RadialItem(label: "Buscar y preguntar", icon: RadialIcons.search, children: [
+            RadialItem(label: "Preguntarle a Claude", icon: RadialIcons.chat, note: "También: clic sobre Mini Claude", action: { p.openChat() }),
+            RadialItem(label: "Archivo por nombre", icon: RadialIcons.search, action: { p.searchFromMenu() }),
+            RadialItem(label: "Archivo por contenido", icon: RadialIcons.paper, note: "\"el PDF donde hablaba de…\"", action: { p.contentSearchFromMenu() }),
+            RadialItem(label: "En Notas", text: "Notas", action: { p.notesFromMenu() })])
+
+        // Mi día
+        var dayItems = [
+            RadialItem(label: "Resumen del día", icon: RadialIcons.sun, note: "Calendario, recordatorios, correo y notas", action: { p.summaryFromMenu(days: 1) }),
+            RadialItem(label: "Resumen de la semana", text: "7 d", action: { p.summaryFromMenu(days: 7) }),
+            RadialItem(label: "Organizar correos", icon: RadialIcons.mail, enabled: !busy,
+                       note: busyNote ?? "Te muestro el plan antes de mover nada", action: { p.mailFromMenu() })]
+        if MailOrganize.canUndo {
+            dayItems.append(RadialItem(label: "Deshacer orden de correos", icon: RadialIcons.undo, enabled: !busy, note: busyNote,
+                                       action: { p.mailUndoFromMenu() }))
+        }
+        let day = RadialItem(label: "Mi día", icon: RadialIcons.sun, children: dayItems)
+
+        // Música (sin pausa, saltar ni volumen: eso se maneja en la app de música)
+        let moods = ["Concentrarme", "Relajarme", "Entrenar", "Una fiesta"].map { t in
+            RadialItem(label: t, text: String(t.prefix(5)).lowercased(), action: { p.moodFromMenu(t) })
+        }
+        let apps = [Music.Player.spotify, .music].map { pl in
+            RadialItem(label: pl.label, text: pl == .spotify ? "Spfy" : "Mús", enabled: pl.installed,
+                       note: pl.installed ? nil : "No está instalada", on: Music.preferred == pl, action: { p.musicAppFromMenu(pl) })
+        }
+        let music = RadialItem(label: "Música", icon: RadialIcons.music, children: [
+            RadialItem(label: "¿Qué suena?", text: "♪?", action: { p.nowPlayingFromMenu() }),
+            RadialItem(label: "Pon algo para…", icon: RadialIcons.music, children: moods),
+            RadialItem(label: p.djMode ? "Salir del modo DJ" : "Modo DJ", icon: RadialIcons.headphones,
+                       note: p.djMode ? nil : "Pone la \(Music.stationName)", on: p.djMode, action: { p.djFromMenu() }),
+            RadialItem(label: "App por defecto", icon: RadialIcons.gear, note: "Ahora: \(Music.preferred.label)", children: apps)])
+
+        // Ajustes (dormir/despertar está en la pill de la barra de arriba)
+        let custom = !Offload.presets.contains(Offload.threshold)
+        let sizes = Offload.presets.map { v in
+            RadialItem(label: "Más de " + Offload.human(v), text: Offload.human(v), on: v == Offload.threshold, action: { p.setThreshold(v) })
+        } + [RadialItem(label: "Otro tamaño…", text: "…", note: custom ? "Ahora: \(Offload.human(Offload.threshold))" : nil,
+                        on: custom, action: { p.customThreshold() })]
+        let isApp = Bundle.main.bundleURL.pathExtension == "app"
+        let login = SMAppService.mainApp.status == .enabled
+        let settings = RadialItem(label: "Ajustes", icon: RadialIcons.gear, children: [
+            RadialItem(label: !hasClaude ? "Usar IA (instala Claude Code)" : (aiEnabled ? "IA encendida" : "IA apagada"),
+                       icon: RadialIcons.chip, enabled: hasClaude,
+                       note: hasClaude ? (aiEnabled ? "Clic para apagarla" : "Clic para encenderla") : nil,
+                       on: aiEnabled && hasClaude, action: { p.toggleAI() }),
+            RadialItem(label: "Abrir al iniciar sesión", icon: RadialIcons.power, enabled: isApp,
+                       note: isApp ? (login ? "Activado" : "Desactivado") : "Solo funciona como app instalada", on: login,
+                       action: { p.toggleLoginItem() }),
+            RadialItem(label: "Tamaño mínimo para la SD", icon: RadialIcons.ruler, note: "Ahora: más de \(Offload.human(Offload.threshold))",
+                       children: sizes),
+            RadialItem(label: "Salir", icon: RadialIcons.door, action: { NSApp.terminate(nil) })])
+
+        // De izquierda a derecha
+        return [files, write, search, day, music, settings]
+    }
+
+    // MARK: Abrir y cerrar
+
+    func open() {
+        let screen = NSScreen.screens.first { $0.frame.contains(pet.center) } ?? NSScreen.main!
+        let f = screen.frame
+        panel.setFrame(f, display: false)
+        frame = NSRect(origin: .zero, size: f.size)
+        let top = screen.visibleFrame.maxY - f.minY           // sin tapar la barra de menús
+        area = NSRect(x: 8, y: 6, width: f.width - 16, height: top - 14)
+        let c = CGPoint(x: pet.center.x - f.minX, y: pet.center.y - f.minY)
+        petRect = NSRect(x: c.x - W / 2, y: c.y, width: W, height: 14 * U)
+        petHub = CGPoint(x: c.x, y: c.y + 7 * U)
+        path = []; hover = nil; hoverPet = false; wiggle = nil; labelRect = .zero
+        levels = [layoutMain(buildItems())]
+        pet.menuOpen = true                                     // se queda quieto mientras eliges
+        pet.lastInteraction = CACurrentMediaTime()
+        lastDirty = bounds
+        needsDisplay = true
+        let front = NSWorkspace.shared.frontmostApplication
+        previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
+        NSApp.activate(ignoringOtherApps: true)
+        panel.orderFrontRegardless()
+        panel.makeKey()
+        panel.makeFirstResponder(self)
+        startAnim()
+    }
+
+    /// restoreFocus: devolverle el foco a la app en que estabas (si no se abrió una ventana mía)
+    func close(restoreFocus: Bool = true) {
+        guard panel.isVisible else { return }
+        anim?.invalidate(); anim = nil
+        panel.orderOut(nil)
+        pet.menuOpen = false
+        levels = []; path = []; hover = nil; hoverPet = false
+        let prev = previousApp; previousApp = nil
+        guard restoreFocus, let prev else { return }
+        DispatchQueue.main.async {                              // después de la acción: si abrió el chat o un aviso, se queda
+            if NSApp.keyWindow == nil && NSApp.modalWindow == nil { prev.activate() }
+        }
+    }
+
+    /// Esc o volver: cierra el último nivel abierto, y si no queda ninguno, el menú
+    func back() {
+        if path.isEmpty { close(); return }
+        let old = contentRect()
+        path.removeLast(); levels.removeLast()
+        refreshHover(); redraw(old)
+    }
+
+    // MARK: Dónde va cada burbuja
+
+    /// Las seis principales: arco de 150° hacia arriba. Si no cabe, se corre entero (misma forma, misma dirección)
+    func layoutMain(_ items: [RadialItem]) -> [Node] {
+        let n = items.count, r = mainR
+        let span = CGFloat.pi * 150 / 180, start = CGFloat.pi * 165 / 180
+        let step = n > 1 ? span / CGFloat(n - 1) : 0
+        let R = n > 1 ? max(100, (2 * r + 8) / (2 * sin(step / 2))) : 0
+        // Si lo arrastraste al borde de arriba y no caben hacia arriba, se abren hacia abajo (mismo orden)
+        let up = petHub.y + R + r <= area.maxY
+        let base = (0..<n).map { i -> CGPoint in
+            let a = start - CGFloat(i) * step
+            return CGPoint(x: R * cos(a), y: (up ? 1 : -1) * R * sin(a))
+        }
+        var shift = CGPoint.zero
+        func placed() -> [CGPoint] { base.map { CGPoint(x: petHub.x + shift.x + $0.x, y: petHub.y + shift.y + $0.y) } }
+        func fit() {
+            let pts = placed()
+            let minX = pts.map(\.x).min()! - r, maxX = pts.map(\.x).max()! + r
+            let minY = pts.map(\.y).min()! - r, maxY = pts.map(\.y).max()! + r
+            if minX < area.minX { shift.x += area.minX - minX } else if maxX > area.maxX { shift.x -= maxX - area.maxX }
+            if minY < area.minY { shift.y += area.minY - minY } else if maxY > area.maxY { shift.y -= maxY - area.maxY }
+        }
+        fit()
+        // En una esquina, al correrse de lado la burbuja de la punta puede quedar encima de él: entonces sube (o baja)
+        let guardRect = petRect.insetBy(dx: -6, dy: -6)
+        for _ in 0..<60 where placed().contains(where: { circle($0, r, hits: guardRect) }) {
+            shift.y += up ? 4 : -4
+        }
+        fit()
+        hub = CGPoint(x: petHub.x + shift.x, y: petHub.y + shift.y)
+        let now = CACurrentMediaTime()
+        return zip(items, placed()).enumerated().map { i, e in
+            Node(item: e.0, pos: e.1, from: hub, r: r, born: now, delay: Double(i) * 0.03)
+        }
+    }
+
+    /// Las que salen de una burbuja: un abanico hacia afuera. Si se sale de la pantalla o choca con otra
+    /// burbuja (o con Mini Claude), prueba girarlo un poco y después abrirlo más lejos
+    func fanOut(level l: Int, index i: Int) -> [Node] {
+        let parent = levels[l][i]
+        let items = parent.item.children
+        let n = items.count
+        let r = subR
+        let origin = l == 0 ? hub : levels[l - 1][path[l - 1]].pos
+        let dir = atan2(parent.pos.y - origin.y, parent.pos.x - origin.x)
+        var obstacles = levels.prefix(l + 1).flatMap { $0 }.map { (p: $0.pos, r: $0.r) }
+        obstacles.append((p: CGPoint(x: petRect.midX, y: petRect.midY), r: 30))
+        if hypot(hub.x - petHub.x, hub.y - petHub.y) > 4 { obstacles.append((p: hub, r: 6)) }
+
+        func points(_ R: CGFloat, _ off: CGFloat) -> [CGPoint] {
+            // Separación fija entre burbujas (no un ángulo fijo): más lejos, el abanico se cierra y sigue compacto
+            let minStep = 2 * asin(min(1, (2 * r + 6) / (2 * R)))
+            let comfy = 2 * asin(min(1, (2 * r + 12) / (2 * R)))
+            let step = n > 1 ? max(min(CGFloat.pi / 4, comfy), minStep) : 0
+            let first = dir + off + step * CGFloat(n - 1) / 2       // de izquierda a derecha mirando hacia afuera
+            return (0..<n).map { k in
+                let a = first - CGFloat(k) * step
+                return CGPoint(x: parent.pos.x + R * cos(a), y: parent.pos.y + R * sin(a))
+            }
+        }
+        func ok(_ pts: [CGPoint]) -> Bool {
+            pts.allSatisfy { q in
+                q.x - r >= area.minX && q.x + r <= area.maxX && q.y - r >= area.minY && q.y + r <= area.maxY &&
+                obstacles.allSatisfy { hypot(q.x - $0.p.x, q.y - $0.p.y) >= r + $0.r + 4 }
+            }
+        }
+        var chosen: [CGPoint]?
+        // Los abanicos de 6-7 burbujas (Archivos, tamaños de la SD) no caben cerca en una esquina: se prueba más lejos
+        search: for R: CGFloat in [76, 96, 118, 140, 165, 190, 220, 250, 285] {
+            for deg in stride(from: 0, through: 180, by: 15) {
+                let signs: [CGFloat] = deg == 0 ? [1] : [1, -1]
+                for sign in signs {
+                    let pts = points(R, sign * CGFloat(deg) * .pi / 180)
+                    if ok(pts) { chosen = pts; break search }
+                }
+            }
+        }
+        // Último recurso: el abanico de siempre, metido a la fuerza dentro de la pantalla
+        let pts = chosen ?? points(96, 0).map {
+            CGPoint(x: min(max($0.x, area.minX + r), area.maxX - r), y: min(max($0.y, area.minY + r), area.maxY - r))
+        }
+        let now = CACurrentMediaTime()
+        return zip(items, pts).enumerated().map { k, e in
+            Node(item: e.0, pos: e.1, from: parent.pos, r: r, born: now, delay: Double(k) * 0.03)
+        }
+    }
+
+    func circle(_ c: CGPoint, _ r: CGFloat, hits rect: NSRect) -> Bool {
+        let dx = c.x - min(max(c.x, rect.minX), rect.maxX), dy = c.y - min(max(c.y, rect.minY), rect.maxY)
+        return dx * dx + dy * dy < r * r
+    }
+
+    // MARK: Animación (solo corre mientras salen las burbujas o una tiembla; después no gasta nada)
+
+    func progress(_ n: Node, _ now: CFTimeInterval) -> CGFloat {
+        CGFloat(min(max((now - n.born - n.delay) / popTime, 0), 1))
+    }
+
+    func startAnim() {
+        guard anim == nil else { return }
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.animStep() }
+        RunLoop.main.add(t, forMode: .common)
+        anim = t
+    }
+
+    func animStep() {
+        let now = CACurrentMediaTime()
+        redraw(lastDirty)
+        let popping = levels.joined().contains { progress($0, now) < 1 }
+        let shaking = (wiggle?.until ?? 0) > now
+        if !popping && !shaking { anim?.invalidate(); anim = nil; wiggle = nil; redraw(lastDirty) }
+    }
+
+    /// Solo redibuja la zona de las burbujas y la etiqueta (la ventana es del tamaño de la pantalla)
+    func contentRect() -> NSRect {
+        var r = petRect.union(NSRect(x: hub.x, y: hub.y, width: 1, height: 1))
+        for n in levels.joined() {
+            r = r.union(NSRect(x: n.pos.x - n.r, y: n.pos.y - n.r, width: 2 * n.r, height: 2 * n.r))
+        }
+        r = r.insetBy(dx: -20, dy: -20)
+        if !labelRect.isEmpty { r = r.union(labelRect.insetBy(dx: -4, dy: -4)) }
+        return r.intersection(bounds)
+    }
+
+    func redraw(_ old: NSRect) {
+        let now = contentRect()
+        setNeedsDisplay(old.union(now))
+        lastDirty = now
+    }
+
+    // MARK: Dibujo
+
+    func easeOutBack(_ t: CGFloat) -> CGFloat {
+        let c1: CGFloat = 1.70158, c3 = c1 + 1
+        return 1 + c3 * pow(t - 1, 3) + c1 * pow(t - 1, 2)
+    }
+
+    override func draw(_ dirty: NSRect) {
+        // Casi transparente (no del todo): así los clics fuera de las burbujas llegan aquí y cierran el menú
+        NSColor(white: 0, alpha: 0.01).setFill()
+        dirty.fill(using: .copy)
+        guard !levels.isEmpty else { return }
+        let now = CACurrentMediaTime()
+
+        // Si el arco se tuvo que correr, un camino de puntos lo une con Mini Claude
+        if hypot(hub.x - petHub.x, hub.y - petHub.y) > 4 {
+            dots(from: petHub, to: hub, startGap: 26, endGap: 0)
+            orange.setFill()
+            NSBezierPath(ovalIn: NSRect(x: hub.x - 3, y: hub.y - 3, width: 6, height: 6)).fill()
+        }
+        var drawn: [(l: Int, i: Int, pos: CGPoint, scale: CGFloat, alpha: CGFloat)] = []
+        for (l, lv) in levels.enumerated() {
+            for (i, n) in lv.enumerated() {
+                let p = progress(n, now)
+                guard p > 0 else { continue }
+                let e = 1 - pow(1 - p, 3)
+                var pos = CGPoint(x: n.from.x + (n.pos.x - n.from.x) * e, y: n.from.y + (n.pos.y - n.from.y) * e)
+                if let w = wiggle, w.level == l, w.index == i, w.until > now {
+                    pos.x += CGFloat(sin((w.until - now) * 70)) * 3
+                }
+                var alpha = min(1, p * 2)
+                if l < path.count && i != path[l] { alpha *= 0.45 }      // las hermanas de la abierta se apagan
+                let gapFrom: CGFloat = l == 0 ? (hypot(hub.x - petHub.x, hub.y - petHub.y) > 4 ? 4 : 26) : levels[l - 1][path[l - 1]].r + 3
+                dots(from: n.from, to: pos, startGap: gapFrom, endGap: n.r + 3, alpha: alpha * (n.item.enabled ? 1 : 0.6))
+                let hovered = hover.map { $0.level == l && $0.index == i } ?? false
+                drawn.append((l, i, pos, easeOutBack(p) * (hovered && n.item.enabled ? 1.1 : 1), alpha))
+            }
+        }
+        for d in drawn { bubble(levels[d.l][d.i], at: d.pos, scale: d.scale, alpha: d.alpha, selected: d.l < path.count && path[d.l] == d.i) }
+
+        if let h = hover, h.level < levels.count, h.index < levels[h.level].count {
+            let n = levels[h.level][h.index]
+            labelRect = label(n.item.label, n.item.note, near: n.pos, r: n.r)
+        } else if hoverPet {
+            labelRect = label("Hablar con Mini Claude", nil, near: CGPoint(x: petRect.midX, y: petRect.midY), r: petRect.height / 2)
+        } else {
+            labelRect = .zero
+        }
+    }
+
+    /// Camino de puntos naranjos (se ve sobre fondos claros y oscuros)
+    func dots(from a: CGPoint, to b: CGPoint, startGap: CGFloat, endGap: CGFloat, alpha: CGFloat = 1) {
+        let d = hypot(b.x - a.x, b.y - a.y)
+        guard d > startGap + endGap + 4 else { return }
+        let ux = (b.x - a.x) / d, uy = (b.y - a.y) / d
+        orange.withAlphaComponent(alpha * 0.9).setFill()
+        var s = startGap + 3
+        while s < d - endGap - 2 {
+            let x = (a.x + ux * s).rounded(), y = (a.y + uy * s).rounded()
+            NSRect(x: x - 1.5, y: y - 1.5, width: 3, height: 3).fill()        // puntos cuadrados, como pixeles
+            s += 8
+        }
+    }
+
+    func bubble(_ n: Node, at c: CGPoint, scale: CGFloat, alpha: CGFloat, selected: Bool) {
+        guard let ctx = NSGraphicsContext.current else { return }
+        ctx.saveGraphicsState()
+        ctx.cgContext.setAlpha(alpha * (n.item.enabled ? 1 : 0.45))
+        let tr = NSAffineTransform()
+        tr.translateX(by: c.x, yBy: c.y)
+        tr.scale(by: max(scale, 0.01))
+        tr.concat()
+        let r = n.r
+        // La burbuja es lisa (como la pill de la barra de menús), el ícono es pixel art
+        ctx.saveGraphicsState()
+        let sh = NSShadow()
+        sh.shadowColor = NSColor(white: 0, alpha: 0.28)
+        sh.shadowBlurRadius = 6
+        sh.shadowOffset = NSSize(width: 0, height: -1.5)
+        sh.set()
+        (selected ? ink : NSColor.white).setFill()
+        NSBezierPath(ovalIn: NSRect(x: -r, y: -r, width: 2 * r, height: 2 * r)).fill()
+        ctx.restoreGraphicsState()
+        let fg = selected ? NSColor.white : ink
+        if let text = n.item.text {
+            let font = NSFont.systemFont(ofSize: text.count > 4 ? 9 : 10, weight: .bold)
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fg]
+            let s = (text as NSString).size(withAttributes: attrs)
+            (text as NSString).draw(at: NSPoint(x: -s.width / 2, y: -s.height / 2), withAttributes: attrs)
+        } else {
+            ctx.shouldAntialias = false
+            let rows = n.item.icon, cell: CGFloat = 2
+            let w = CGFloat(rows.map(\.count).max() ?? 0), h = CGFloat(rows.count)
+            let ox = (-w * cell / 2).rounded(), oy = (h * cell / 2).rounded()
+            for (j, row) in rows.enumerated() {
+                for (k, ch) in row.enumerated() {
+                    switch ch {
+                    case "#": fg.setFill()
+                    case "o": orange.setFill()
+                    default: continue
+                    }
+                    NSRect(x: ox + CGFloat(k) * cell, y: oy - CGFloat(j + 1) * cell, width: cell, height: cell).fill()
+                }
+            }
+            ctx.shouldAntialias = true
+        }
+        if n.item.on {                                   // encendido / elegido
+            orange.setFill()
+            NSBezierPath(ovalIn: NSRect(x: r * 0.55, y: r * 0.55, width: 8, height: 8)).fill()
+        }
+        if !n.item.children.isEmpty && !selected {        // tiene más adentro: tres pixeles abajo
+            fg.withAlphaComponent(0.5).setFill()
+            for k in 0..<3 { NSRect(x: -5 + CGFloat(k) * 4, y: -r + 4, width: 2, height: 2).fill() }
+        }
+        ctx.restoreGraphicsState()
+    }
+
+    /// Nombre de la burbuja bajo el cursor (y una segunda línea con el detalle). Devuelve dónde la dibujó.
+    @discardableResult
+    func label(_ title: String, _ note: String?, near p: CGPoint, r: CGFloat) -> NSRect {
+        let t = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white])
+        let nt = note.map { NSAttributedString(string: $0, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor(white: 0.8, alpha: 1)]) }
+        let ts = t.size(), ns = nt?.size() ?? .zero
+        let w = ceil(max(ts.width, ns.width)) + 18, h = ceil(ts.height + (nt == nil ? 0 : ns.height + 1)) + 10
+        var x = p.x - w / 2
+        var y = p.y + r + 8
+        if y + h > area.maxY { y = p.y - r - 8 - h }
+        x = min(max(x, area.minX), area.maxX - w)
+        let box = NSRect(x: x.rounded(), y: y.rounded(), width: w, height: h)
+        ink.withAlphaComponent(0.92).setFill()
+        NSBezierPath(roundedRect: box, xRadius: 7, yRadius: 7).fill()
+        t.draw(at: NSPoint(x: box.minX + 9, y: box.maxY - 5 - ts.height))
+        nt?.draw(at: NSPoint(x: box.minX + 9, y: box.minY + 5))
+        return box
+    }
+
+    // MARK: Mouse y teclado
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        super.updateTrackingAreas()
+    }
+
+    /// La burbuja bajo el punto (las del último nivel primero, porque quedan encima)
+    func hit(_ p: CGPoint) -> (level: Int, index: Int)? {
+        let now = CACurrentMediaTime()
+        for l in levels.indices.reversed() {
+            for (i, n) in levels[l].enumerated() where progress(n, now) > 0.5 {
+                if hypot(p.x - n.pos.x, p.y - n.pos.y) <= n.r + 2 { return (l, i) }
+            }
+        }
+        return nil
+    }
+
+    func refreshHover() {
+        guard let w = window else { return }
+        let p = convert(w.mouseLocationOutsideOfEventStream, from: nil)
+        hover = hit(p)
+        hoverPet = hover == nil && petRect.contains(p)
+    }
+
+    override func mouseMoved(with e: NSEvent) {
+        let p = convert(e.locationInWindow, from: nil)
+        let h = hit(p)
+        let hp = h == nil && petRect.contains(p)
+        let same = (h == nil && hover == nil) || (h != nil && hover != nil && h!.level == hover!.level && h!.index == hover!.index)
+        if !same || hp != hoverPet {
+            hover = h; hoverPet = hp
+            redraw(lastDirty)
+        }
+    }
+
+    override func mouseDown(with e: NSEvent) {
+        let p = convert(e.locationInWindow, from: nil)
+        if let h = hit(p) { activate(h.level, h.index); return }
+        if petRect.contains(p) { close(); pet.openChat(); return }     // clic sobre él: abre el chat
+        close()                                                          // clic afuera: cierra, como un menú
+    }
+
+    override func rightMouseDown(with e: NSEvent) { close() }
+
+    override func keyDown(with e: NSEvent) {
+        if e.keyCode == 53 { back() } else { super.keyDown(with: e) }   // Esc
+    }
+
+    func activate(_ l: Int, _ i: Int) {
+        let item = levels[l][i].item
+        guard item.enabled else {                         // apagada: tiembla (el porqué está en la etiqueta)
+            wiggle = (l, i, CACurrentMediaTime() + 0.3)
+            hover = (l, i)
+            startAnim()
+            return
+        }
+        if item.children.isEmpty {
+            close()
+            item.action?()
+            return
+        }
+        let old = contentRect()
+        if path.count > l && path[l] == i {               // ya estaba abierta: la cierra
+            path = Array(path.prefix(l))
+            levels = Array(levels.prefix(l + 1))
+        } else {
+            path = Array(path.prefix(l)) + [i]
+            levels = Array(levels.prefix(l + 1))
+            levels.append(fanOut(level: l, index: i))
+            startAnim()
+        }
+        refreshHover()
+        redraw(old)
+    }
+}

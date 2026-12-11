@@ -102,7 +102,7 @@ extension Pet {
             var msg = "🗑️ Mandé a la papelera: " + trashed.map { $0.0.lastPathComponent }.prefix(8).joined(separator: ", ")
                 + (trashed.count > 8 ? " y \(trashed.count - 8) más." : ".")
             if !failed.isEmpty { msg += "\nNo pude con: " + failed.joined(separator: ", ") + " (puede que estén en uso o sin permiso)." }
-            if !trashed.isEmpty { msg += "\nSi te arrepientes: clic derecho → Sacar de la papelera." }
+            if !trashed.isEmpty { msg += "\nSi te arrepientes: clic derecho → Archivos → Deshacer → Sacar de la papelera." }
             self.mood = .happy; self.until = now + 1.5; self.hopV = 5
             self.say(trashed.isEmpty ? "?" : "✨", 2)
             done(msg)
@@ -150,99 +150,8 @@ extension Pet {
         clamp()
     }
 
-    /// Un ítem del menú con esta mascota como destino
-    func item(_ title: String, _ action: Selector?, tag: Int = 0, obj: Any? = nil, enabled: Bool = true, on: Bool = false) -> NSMenuItem {
-        let it = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        it.target = self; it.tag = tag; it.representedObject = obj; it.isEnabled = enabled; it.state = on ? .on : .off
-        return it
-    }
-
-    func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
-        let it = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        let m = NSMenu(); m.autoenablesItems = false
-        items.forEach { m.addItem($0) }
-        it.submenu = m
-        return it
-    }
-
-    /// Menú del clic derecho, agrupado por tema. Los "deshacer" solo aparecen cuando hay algo que deshacer.
-    override func rightMouseDown(with e: NSEvent) {
-        let menu = buildMenu()
-        menuOpen = true                                 // el menú bloquea hasta que eliges o lo cierras
-        NSMenu.popUpContextMenu(menu, with: e, for: self)
-        menuOpen = false
-    }
-
-    func buildMenu() -> NSMenu {
-        let free = mood != .clean                       // mientras barre o pinta no se empieza otra tarea
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-
-        menu.addItem(item("Preguntar a Claude…", #selector(openChat)))
-
-        menu.addItem(submenu("Buscar 🔍", [
-            item("Por nombre…", #selector(searchFromMenu)),
-            item("Por contenido…", #selector(contentSearchFromMenu)),
-            item("En Notas…", #selector(notesFromMenu))]))
-
-        // Archivos: ordenar, organizar, colores, papelera, caché y sus "deshacer"
-        var files: [NSMenuItem] = [
-            item("Ordenar escritorio por tipo 🧹", #selector(tidyFromMenu), enabled: free),
-            item("Escritorio por proyecto", #selector(organizeFromMenu(_:)), obj: "desk-p", enabled: free),
-            item("Descargas por proyecto", #selector(organizeFromMenu(_:)), obj: "down-p", enabled: free),
-            item("Escritorio por fecha", #selector(organizeFromMenu(_:)), obj: "desk-d", enabled: free),
-            item("Descargas por fecha", #selector(organizeFromMenu(_:)), obj: "down-d", enabled: free),
-            .separator(),
-            item("Colorear carpetas 🎨", #selector(paintFromMenu), enabled: free),
-            item("Sugerir papelera (sin usar +\(Unused.days) días) 🗑️", #selector(unusedFromMenu), enabled: free),
-            item("Limpiar caché 🧽", #selector(cacheFromMenu), enabled: free)]
-        var undos: [NSMenuItem] = []
-        if Tidy.canUndo { undos.append(item("Deshacer orden por tipo", #selector(undoFromMenu), enabled: free)) }
-        if Organize.canUndo { undos.append(item("Deshacer organización", #selector(organizeUndoFromMenu), enabled: free)) }
-        if Paint.canUndo { undos.append(item("Quitar colores", #selector(unpaintFromMenu), enabled: free)) }
-        if !lastTrashed.isEmpty { undos.append(item("Sacar de la papelera (\(lastTrashed.count))", #selector(restoreTrash))) }
-        if !undos.isEmpty { files += [.separator()] + undos }
-        menu.addItem(submenu("Archivos 🗂️", files))
-
-        // Tarjeta SD: mandar, tamaño y traer de vuelta
-        var sizes = Offload.presets.map { v in
-            item("Más de " + Offload.human(v), #selector(setThreshold(_:)), obj: NSNumber(value: v), on: v == Offload.threshold)
-        }
-        sizes += [.separator(), item(Offload.presets.contains(Offload.threshold) ? "Otro tamaño…" : "Otro tamaño… (\(Offload.human(Offload.threshold)))",
-                                     #selector(customThreshold), on: !Offload.presets.contains(Offload.threshold))]
-        var sd = [item("Mandar pesados (más de \(Offload.human(Offload.threshold)))", #selector(offloadFromMenu), enabled: free),
-                  submenu("Tamaño mínimo", sizes)]
-        if Offload.canUndo { sd.append(item("Traer de vuelta", #selector(offloadUndoFromMenu), enabled: free)) }
-        menu.addItem(submenu("Tarjeta SD 💾", sd))
-
-        // Texto: lo copiado (corregir, tono) y resumir el link copiado
-        menu.addItem(submenu("Texto copiado ✍️", [
-            item("Corregir", #selector(writeFromMenu(_:)), obj: "fix"),
-            item("Más formal", #selector(writeFromMenu(_:)), obj: "formal"),
-            item("Más cercano", #selector(writeFromMenu(_:)), obj: "casual"),
-            item("Más corto", #selector(writeFromMenu(_:)), obj: "shorter"),
-            .separator(),
-            item("Resumir la web copiada 📰", #selector(webFromMenu)),
-            item("Redactar algo nuevo…", #selector(writeFromMenu(_:)), obj: "draft")]))
-
-        // Correo y resúmenes
-        var mail = [item("Resumen del día ☀️", #selector(summaryFromMenu(_:)), tag: 1),
-                    item("Resumen de la semana", #selector(summaryFromMenu(_:)), tag: 7),
-                    .separator(),
-                    item("Organizar correos ✉️", #selector(mailFromMenu), enabled: free)]
-        if MailOrganize.canUndo { mail.append(item("Deshacer orden de correos", #selector(mailUndoFromMenu), enabled: free)) }
-        menu.addItem(submenu("Mi día ☀️", mail))
-
-        menu.addItem(musicMenu())
-
-        menu.addItem(.separator())                      // dormir/despertar está en la pill de la barra de arriba
-        menu.addItem(submenu("Ajustes ⚙️", [
-            item("Usar IA (Claude)", #selector(toggleAI), on: aiEnabled),
-            item("Abrir al iniciar sesión", #selector(toggleLoginItem), enabled: Bundle.main.bundleURL.pathExtension == "app",
-                 on: SMAppService.mainApp.status == .enabled)]))
-        menu.addItem(withTitle: "Salir", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-        return menu
-    }
+    /// Clic derecho: el menú radial (burbujas que salen de Mini Claude). Las acciones son las mismas de siempre.
+    override func rightMouseDown(with e: NSEvent) { radial.toggle() }
 
     @objc func mailFromMenu() {
         openChat()
@@ -255,10 +164,10 @@ extension Pet {
         startMailUndo { [weak self] in self?.report($0) }
     }
 
-    @objc func summaryFromMenu(_ sender: NSMenuItem) {
+    func summaryFromMenu(days: Int) {
         openChat()
-        chat.append("Tú", sender.tag == 1 ? "☀️ Resumen del día" : "☀️ Resumen de la semana", .secondaryLabelColor)
-        chat.summarizeDay(sender.tag)
+        chat.append("Tú", days == 1 ? "☀️ Resumen del día" : "☀️ Resumen de la semana", .secondaryLabelColor)
+        chat.summarizeDay(days)
     }
 
     @objc func notesFromMenu() {
@@ -304,8 +213,8 @@ extension Pet {
         }
     }
 
-    @objc func writeFromMenu(_ sender: NSMenuItem) {
-        guard let key = sender.representedObject as? String else { return }
+    /// key: fix, formal, casual, shorter o draft; title: cómo se nombra en el chat ("Corregir")
+    func writeFromMenu(_ key: String, title: String) {
         openChat()
         if key == "draft" {
             chat.input.stringValue = "redacta un correo para "
@@ -313,14 +222,14 @@ extension Pet {
             return
         }
         let op: Writing.Op = ["fix": .fix, "formal": .formal, "casual": .casual, "shorter": .shorter][key]!
-        chat.append("Tú", "✍️ \(sender.title) el texto copiado", .secondaryLabelColor)
+        chat.append("Tú", "✍️ \(title) el texto copiado", .secondaryLabelColor)
         chat.runWriting(op, inline: nil)
     }
 
-    @objc func organizeFromMenu(_ sender: NSMenuItem) {
-        guard let key = sender.representedObject as? String else { return }
+    /// key: desk-p, down-p, desk-d o down-d
+    func organizeFromMenu(_ key: String, title: String) {
         openChat()
-        chat.append("Tú", "🗂️ Organizar \(sender.title.lowercased())", .secondaryLabelColor)
+        chat.append("Tú", "🗂️ Organizar \(title.lowercased())", .secondaryLabelColor)
         chat.proposeOrganize(key.hasPrefix("desk") ? Organize.roots[0] : Organize.roots[1], mode: key.hasSuffix("-d") ? .date : .project)
     }
 
@@ -333,8 +242,7 @@ extension Pet {
         say(aiEnabled ? "IA encendida 🧠" : "IA apagada", 2)
     }
 
-    @objc func setThreshold(_ sender: NSMenuItem) {
-        guard let v = (sender.representedObject as? NSNumber)?.int64Value else { return }
+    func setThreshold(_ v: Int64) {
         Offload.threshold = v
         say("> " + Offload.human(v), 1.5)
     }
