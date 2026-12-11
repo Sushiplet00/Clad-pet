@@ -25,16 +25,17 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     """
     /// Lo que contaste en "Sobre ti" va solo aquí, en el chat (ver Profile.promptLine)
     var systemPrompt: String { systemBase + Profile.promptLine() }
-    var aiOn: Bool { aiEnabled && ChatWindow.claudePath() != nil }
+    var aiOn: Bool { aiEnabled && AI.ready }
+    var offeredFallback = false               // ya ofreció pasar a una IA gratis (una vez por apertura del chat)
 
-    /// "Clad · Haiku · medio", "Clad · Sonnet · alto"… o "sin IA"
-    func updateTitle() { panel.title = "Clad · " + (aiOn ? ModelPrefs.title : "sin IA") }
+    /// "Clad · Haiku · medio", "Clad · Modelo de Apple"… o "sin IA"
+    func updateTitle() { panel.title = "Clad · " + (aiOn ? (AI.isClaude ? ModelPrefs.title : AI.who()) : "sin IA") }
 
     init(pet: Pet) {
         self.pet = pet
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420),
                         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        panel.title = "Clad · " + (aiEnabled && ChatWindow.claudePath() != nil ? ModelPrefs.title : "sin IA")
+        panel.title = "Clad · " + (aiEnabled && AI.ready ? (AI.isClaude ? ModelPrefs.title : AI.who()) : "sin IA")
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -309,6 +310,18 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     func ask(_ q: String) {
         guard aiEnabled else {
             append("Clad", Claude.Failure.disabled.message + " Sin IA puedo: ordenar, organizar por fecha o prefijo, sugerir papelera, buscar archivos, corregir ortografía, colorear carpetas, SD y caché.", orange)
+            return
+        }
+        if !AI.isClaude {
+            // IA gratis en el Mac: pregunta suelta, sin memoria de la conversación (solo Claude Code la guarda)
+            guard AI.ready else { append("Clad", "Falta configurar \(AI.provider.title): clic derecho → Ajustes → IA.", orange); return }
+            input.isEnabled = false; pet.thinking = true; lastQuestion = q
+            AI.ask(q, system: systemPrompt) { [weak self] ok, text in
+                guard let self = self else { return }
+                self.pet.thinking = false; self.input.isEnabled = true; self.panel.makeFirstResponder(self.input)
+                if ok { self.append(AI.who(), text.isEmpty ? "(sin respuesta)" : text, orange); self.pet.say("♥", 1.2) }
+                else { self.append("Clad", text.isEmpty ? "La IA no respondió." : text, .systemRed); self.pet.say("?", 1.5) }
+            }
             return
         }
         guard let claude = ChatWindow.claudePath() else {
@@ -679,13 +692,38 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             append("Claude", text.isEmpty ? "(sin respuesta)" : text, orange)
             pet.say("♥", 1.2)
         } else {
-            var msg = text.isEmpty ? "Algo falló al llamar a Claude." : text
-            if msg.lowercased().contains("login") || msg.lowercased().contains("authenticate") {
-                msg += "\n\nAbre la Terminal y corre:  claude auth login"
-            }
-            append("Clad", msg, .systemRed)
+            if claudeProblem(text) { return }
+            append("Clad", text.isEmpty ? "Algo falló al llamar a Claude." : text, .systemRed)
             pet.say("?", 1.5)
         }
+    }
+
+    /// Si Claude Code falla por sesión, suscripción o límite de uso, explica qué pasó en una línea y devuelve true.
+    /// Si en el Mac hay una IA gratis lista (Apple, si no Ollama), pregunta si quieres pasar a ella.
+    /// Nunca cambia sola: baja la calidad de las respuestas, así que lo decides tú con un "sí". Una vez por apertura del chat.
+    func claudeProblem(_ out: String) -> Bool {
+        let l = out.lowercased()
+        let auth = ["login", "authenticate", "not logged", "oauth", "token expired", "invalid api key", "unauthorized"].contains { l.contains($0) }
+        let plan = ["subscription", "suscrip", "credit balance", "billing", "payment required"].contains { l.contains($0) }
+        let limit = ["usage limit", "limit reached", "rate limit", "quota"].contains { l.contains($0) }
+        guard auth || plan || limit else { return false }
+        pet.say("?", 1.5)
+        let why = limit ? "Claude Code dice que llegaste al límite de uso de tu plan (vuelve solo cuando se renueva)."
+                : plan ? "Claude Code dice que tu suscripción no está activa."
+                : "Claude Code no tiene una sesión válida. Si sigues pagando, abre la Terminal y corre:  claude auth login"
+        append("Clad", why + "\n(" + String(out.prefix(200)) + ")", .systemRed)
+        guard !offeredFallback else { return true }
+        offeredFallback = true
+        guard let alt = AI.freeAlternative else {
+            append("Clad", "Mientras tanto hago lo concreto sin IA. Hay opciones gratis en clic derecho → Ajustes → IA (modelo de Apple u Ollama).", orange)
+            return true
+        }
+        confirm("¿Cambio a \(alt.title)? Es gratis y no sale de tu Mac, pero entiende y sabe menos que Claude. "
+                + "Puedes volver a Claude Code en Ajustes → IA.",
+                cancel: "Ok, sigo con Claude Code. Mientras no responda, hago lo concreto sin IA.") { [weak self] in
+            self?.pet.chooseAI(alt)
+        }
+        return true
     }
 
     /// Mide la caché y pregunta antes de borrar
@@ -807,6 +845,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     // Al cerrar la ventana empieza una conversación nueva la próxima vez
     func windowWillClose(_ notification: Notification) {
+        offeredFallback = false                    // al volver a abrir el chat puede ofrecer de nuevo
         sessionID = UUID().uuidString.lowercased()
         started = false
         textView.string = ""

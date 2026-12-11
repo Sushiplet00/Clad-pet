@@ -241,10 +241,56 @@ extension Pet {
     @objc func unusedFromMenu() { openChat(); chat.proposeUnused() }
 
 
-    func toggleAI() {
-        aiEnabled.toggle()
+    /// Elegir quién responde (Ajustes → IA). nil = sin IA. Ollama pide elegir un modelo; si cancelas, no cambia nada.
+    func chooseAI(_ choice: AIProvider?) {
+        guard let c = choice else { aiEnabled = false; afterAIChange(); return }
+        func use() { AI.provider = c; aiEnabled = true; afterAIChange() }
+        switch c {
+        case .claudeCode, .apple:
+            use()
+        case .ollama:
+            AI.ollamaModels { names in
+                guard !names.isEmpty else {
+                    self.aiAlert("No encuentro Ollama",
+                        "Ollama corre modelos de IA en tu Mac, gratis y sin internet. No hay que iniciar sesión.\n\n"
+                        + "1. Descárgalo de ollama.com y ábrelo.\n2. En la Terminal: ollama pull llama3.2\n3. Vuelve a elegir esta opción.\n\n"
+                        + "Ojo: un modelo local entiende peor los pedidos que Claude y ocupa unos GB de disco. En un Mac con poca memoria va lento.")
+                    return
+                }
+                guard let m = self.pick("¿Qué modelo de Ollama uso?", names, current: AI.ollamaModel) else { return }
+                AI.ollamaModel = m; use()
+            }
+        }
+    }
+
+    func afterAIChange() {
         chat.updateTitle()
-        say(aiEnabled ? "IA encendida 🧠" : "IA apagada", 2)
+        guard chat.aiOn else {
+            say("⚙️ sin IA", 1.5)
+            report("Modo sin IA: no uso internet ni ninguna IA. Entiendo pedidos concretos (escribe \"ayuda\" para verlos).")
+            return
+        }
+        say("🧠 " + AI.who(), 1.5)
+        var msg = "Ahora responde \(AI.provider.title). Lo que me preguntes va a \(AI.destination)."
+        if !AI.isClaude { msg += " Es gratis, pero entiende y sabe menos que Claude, y el chat no recuerda la conversación." }
+        report(msg)
+    }
+
+    func aiAlert(_ title: String, _ text: String) {
+        let a = NSAlert(); a.messageText = title; a.informativeText = text
+        NSApp.activate(ignoringOtherApps: true); a.runModal()
+    }
+
+    func pick(_ title: String, _ options: [String], current: String?) -> String? {
+        if options.count == 1 { return options[0] }
+        let a = NSAlert(); a.messageText = title
+        let pop = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 240, height: 26))
+        pop.addItems(withTitles: options)
+        if let c = current, options.contains(c) { pop.selectItem(withTitle: c) }
+        a.accessoryView = pop
+        a.addButton(withTitle: "Usar"); a.addButton(withTitle: "Cancelar")
+        NSApp.activate(ignoringOtherApps: true)
+        return a.runModal() == .alertFirstButtonReturn ? pop.titleOfSelectedItem : nil
     }
 
     func openProfile() { ProfileWindow.shared.show(pet: self, firstRun: false) }

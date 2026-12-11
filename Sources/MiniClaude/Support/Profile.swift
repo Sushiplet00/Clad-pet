@@ -191,7 +191,7 @@ final class ProfileWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let privacy = NSTextField(wrappingLabelWithString:
             "Esto es lo único sobre ti que guardo, y solo porque tú lo escribes aquí. Lo que leo, escucho o veo mientras trabajas "
             + "no se guarda nunca, y nunca agrego cosas a esta ficha por mi cuenta. Con la IA encendida, cuando me preguntas algo en el chat "
-            + "a Claude le llegan tu nombre, el largo de respuesta y \"Sobre ti\". Las carpetas nunca salen de tu Mac.")
+            + "a la IA que elegiste le llegan tu nombre, el largo de respuesta y \"Sobre ti\". Las carpetas nunca salen de tu Mac.")
         privacy.font = .systemFont(ofSize: 10.5); privacy.textColor = .secondaryLabelColor
 
         let views: [NSView] = [
@@ -233,7 +233,7 @@ final class ProfileWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             ? "¡Hola! Si me cuentas un poco de ti te ayudo mejor. Es opcional, se edita o se borra cuando quieras en Ajustes → Sobre ti.\n\n"
               + "No te pido permisos ahora. macOS te los pedirá solo si usas algo que los necesita, y puedes decir que no: "
               + "Accesibilidad si activas \"Leer lo que escribo\", micrófono y reconocimiento de voz si dictas una nota. "
-              + "La IA (Claude, con tu suscripción a Claude Code) se enciende, se apaga y se elige el modelo en Ajustes."
+              + "La IA es opcional: elige cuál en Ajustes → IA (Claude Code con tu suscripción, o el modelo de Apple u Ollama, gratis en tu Mac)."
             : (Profile.exists ? "Esto es lo que me contaste. Cámbialo o bórralo cuando quieras."
                               : "No sé nada de ti todavía. Todo es opcional.")
         laterButton.isHidden = !firstRun
