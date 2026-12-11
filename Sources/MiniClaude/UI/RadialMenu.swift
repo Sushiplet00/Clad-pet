@@ -243,7 +243,6 @@ final class RadialMenu: NSView {
     var wiggle: (level: Int, index: Int, until: CFTimeInterval)?
     var anim: Timer?
     var lastDirty = NSRect.zero
-    var labelRect = NSRect.zero             // la etiqueta puede salir de la zona de burbujas: se redibuja aparte
     var previousApp: NSRunningApplication?  // a quién devolverle el foco al cerrar
     let mainR: CGFloat = 23, subR: CGFloat = 20
     /// Cuánto tarda en salir cada burbuja (nada con "Reducir movimiento")
@@ -402,7 +401,7 @@ final class RadialMenu: NSView {
         let c = CGPoint(x: pet.center.x - f.minX, y: pet.center.y - f.minY)
         petRect = NSRect(x: c.x - W / 2, y: c.y, width: W, height: 14 * U)
         petHub = CGPoint(x: c.x, y: c.y + 7 * U)
-        path = []; hover = nil; hoverPet = false; wiggle = nil; labelRect = .zero
+        path = []; hover = nil; hoverPet = false; wiggle = nil
         levels = [layoutMain(buildItems())]
         pet.menuOpen = true                                     // se queda quieto mientras eliges
         pet.lastInteraction = CACurrentMediaTime()
@@ -560,7 +559,7 @@ final class RadialMenu: NSView {
             r = r.union(NSRect(x: n.pos.x - n.r, y: n.pos.y - n.r, width: 2 * n.r, height: 2 * n.r))
         }
         r = r.insetBy(dx: -20, dy: -20)
-        if !labelRect.isEmpty { r = r.union(labelRect.insetBy(dx: -4, dy: -4)) }
+        if let box = currentLabel()?.box { r = r.union(box.insetBy(dx: -4, dy: -4)) }
         return r.intersection(bounds)
     }
 
@@ -610,14 +609,7 @@ final class RadialMenu: NSView {
         }
         for d in drawn { bubble(levels[d.l][d.i], at: d.pos, scale: d.scale, alpha: d.alpha, selected: d.l < path.count && path[d.l] == d.i) }
 
-        if let h = hover, h.level < levels.count, h.index < levels[h.level].count {
-            let n = levels[h.level][h.index]
-            labelRect = label(n.item.label, n.item.note, near: n.pos, r: n.r)
-        } else if hoverPet {
-            labelRect = label("Hablar con Mini Claude", nil, near: CGPoint(x: petRect.midX, y: petRect.midY), r: petRect.height / 2)
-        } else {
-            labelRect = .zero
-        }
+        if let l = currentLabel() { drawLabel(l) }
     }
 
     /// Camino de puntos naranjos (se ve sobre fondos claros y oscuros)
@@ -687,9 +679,21 @@ final class RadialMenu: NSView {
         ctx.restoreGraphicsState()
     }
 
-    /// Nombre de la burbuja bajo el cursor (y una segunda línea con el detalle). Devuelve dónde la dibujó.
-    @discardableResult
-    func label(_ title: String, _ note: String?, near p: CGPoint, r: CGFloat) -> NSRect {
+    /// Etiqueta ya ubicada: el nombre de la burbuja y una segunda línea con el detalle
+    struct Label { let title: NSAttributedString; let note: NSAttributedString?; let box: NSRect }
+
+    /// La etiqueta del hover actual. Se calcula ANTES de dibujar para que la zona que se redibuja la incluya
+    /// entera (si no, al pasar de una burbuja a otra la etiqueta nueva salía cortada).
+    func currentLabel() -> Label? {
+        if let h = hover, h.level < levels.count, h.index < levels[h.level].count {
+            let n = levels[h.level][h.index]
+            return layoutLabel(n.item.label, n.item.note, near: n.pos, r: n.r)
+        }
+        if hoverPet { return layoutLabel("Hablar con Mini Claude", nil, near: CGPoint(x: petRect.midX, y: petRect.midY), r: petRect.height / 2) }
+        return nil
+    }
+
+    func layoutLabel(_ title: String, _ note: String?, near p: CGPoint, r: CGFloat) -> Label {
         let t = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white])
         let nt = note.map { NSAttributedString(string: $0, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor(white: 0.8, alpha: 1)]) }
         let ts = t.size(), ns = nt?.size() ?? .zero
@@ -698,12 +702,14 @@ final class RadialMenu: NSView {
         var y = p.y + r + 8
         if y + h > area.maxY { y = p.y - r - 8 - h }
         x = min(max(x, area.minX), area.maxX - w)
-        let box = NSRect(x: x.rounded(), y: y.rounded(), width: w, height: h)
+        return Label(title: t, note: nt, box: NSRect(x: x.rounded(), y: y.rounded(), width: w, height: h))
+    }
+
+    func drawLabel(_ l: Label) {
         ink.withAlphaComponent(0.92).setFill()
-        NSBezierPath(roundedRect: box, xRadius: 7, yRadius: 7).fill()
-        t.draw(at: NSPoint(x: box.minX + 9, y: box.maxY - 5 - ts.height))
-        nt?.draw(at: NSPoint(x: box.minX + 9, y: box.minY + 5))
-        return box
+        NSBezierPath(roundedRect: l.box, xRadius: 7, yRadius: 7).fill()
+        l.title.draw(at: NSPoint(x: l.box.minX + 9, y: l.box.maxY - 5 - l.title.size().height))
+        l.note?.draw(at: NSPoint(x: l.box.minX + 9, y: l.box.minY + 5))
     }
 
     // MARK: Mouse y teclado
