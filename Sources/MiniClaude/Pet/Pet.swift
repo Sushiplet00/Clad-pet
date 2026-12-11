@@ -10,6 +10,11 @@ final class Pet: NSView {
     var activity: Activity = .walking
     var activityUntil: CFTimeInterval = 0
     var corner = CGPoint.zero
+    var desktopFree = false                     // sin ventanas en su pantalla: pasea por todo el escritorio
+    var nextFreeCheck: CFTimeInterval = 0
+    var roamTarget: CGPoint?
+    var roamSpeed: CGFloat = 60
+    var lastStop: Activity = .walking
     var media: Media = .none
     var napping: Bool { mood == .lounge && activity == .nap }
     var onPhone: Bool { mood == .lounge && activity == .phone && media != .music }
@@ -243,6 +248,85 @@ final class Pet: NSView {
         corner = CGPoint(x: center.x < a.midX ? a.minX + W / 2 + 6 : a.maxX - W / 2 - 6, y: a.minY)
     }
 
+    // MARK: Paseo libre (escritorio despejado)
+
+    /// Cada 2 s: ¿hay ventanas en su pantalla? Si se despeja, sale a pasear; si aparece una, vuelve a su esquina.
+    /// Con "No molestar", presentando o en modo DJ se queda en su lugar.
+    func checkDesktopFree(_ now: CFTimeInterval) {
+        nextFreeCheck = now + 2
+        let free = !ContextSense.quiet && !presenting && !djMode && media != .video && FrontApp.screenIsClear(area())
+        guard free != desktopFree else { return }
+        desktopFree = free
+        if free {
+            if activity != .nap { activity = .walking; roamTarget = nil }    // si duerme, lo deja dormir
+        } else {
+            roamTarget = nil
+            enterLounge()                              // apareció una ventana: a su esquina, sin estorbar
+        }
+    }
+
+    /// Un lugar al azar en toda la pantalla, lejos de donde está (para que el paseo se note)
+    func randomSpot() -> CGPoint {
+        let a = area()
+        let minX = a.minX + W / 2 + 10, maxX = a.maxX - W / 2 - 10
+        let minY = a.minY, maxY = max(a.minY, a.maxY - H - 10)
+        var best = CGPoint(x: .random(in: minX...maxX), y: .random(in: minY...maxY))
+        for _ in 0..<6 where hypot(best.x - center.x, best.y - center.y) < min(a.width, a.height) / 3 {
+            best = CGPoint(x: .random(in: minX...maxX), y: .random(in: minY...maxY))
+        }
+        return best
+    }
+
+    /// Camina a un lugar, se detiene a hacer algo un rato (celular, libro, mirar alrededor, saltitos o una siesta)
+    /// y sigue a otro. Las paradas no se repiten seguidas.
+    func roam(_ now: CFTimeInterval) -> (CGPoint?, CGFloat) {
+        let canNap = media == .none && !thinking && !dictation.listening
+        if activity == .walking {
+            if roamTarget == nil { roamTarget = randomSpot(); roamSpeed = .random(in: 45...85) }
+            let t = roamTarget!
+            let gx = t.x - center.x
+            if hypot(gx, t.y - center.y) > 3 {
+                if abs(gx) > 4 { look = (gx > 0 ? 1 : -1, 0) }        // mira hacia donde camina
+                return (t, roamSpeed)
+            }
+            roamTarget = nil
+            // Llegó: a veces sigue de largo, casi siempre se detiene a hacer algo
+            if Double.random(in: 0..<1) < 0.2 { return (nil, 0) }
+            var options: [(Activity, Double)] = [(.phone, 1), (.book, 1), (.look, 1.2), (.play, 0.8)]
+            if canNap && now - lastMouseMove > 30 { options.append((.nap, 0.6)) }
+            options = options.filter { $0.0 != lastStop }
+            var r = Double.random(in: 0..<options.reduce(0) { $0 + $1.1 })
+            var pick = Activity.look
+            for (a, w) in options { if r < w { pick = a; break }; r -= w }
+            activity = pick; lastStop = pick
+            activityUntil = now + (pick == .nap ? .random(in: 25...50) : pick == .play ? .random(in: 3...5) : .random(in: 7...15))
+            switch pick {
+            case .phone: say("📱", 1)
+            case .book: say("📖", 1)
+            case .play: say(["¡wii!", "♪", "¡hop!"].randomElement()!, 1)
+            case .look: if Bool.random() { say(["?", "👀", "hmm"].randomElement()!, 1) }
+            default: break
+            }
+            return (nil, 0)
+        }
+        // Haciendo algo en su parada
+        if activity == .nap && !canNap { activityUntil = now }
+        if now > activityUntil { activity = .walking; return (nil, 0) }
+        switch activity {
+        case .phone: sitting = true; look = (0, 0)
+        case .book: sitting = true; look = (Int(now * 1.5) % 3 - 1, 0)
+        case .nap: sitting = true
+        case .look:
+            sitting = Int(activityUntil) % 2 == 0                  // a veces de pie, a veces sentado
+            let phase = Int(now * 0.8) % 4                         // izquierda, arriba, derecha, abajo
+            look = [(-1, 0), (0, 1), (1, 0), (0, -1)][phase]
+        case .play:
+            if hop == 0 { hopV = .random(in: 3.5...5) }            // saltitos seguidos
+        default: break
+        }
+        return (nil, 0)
+    }
+
     // MARK: Lógica
 
     func area() -> NSRect {
@@ -351,11 +435,14 @@ final class Pet: NSView {
         var goal: CGPoint?
         var speed: CGFloat = 0
         sitting = false
+        if mood == .lounge && now >= nextFreeCheck { checkDesktopFree(now) }
         switch mood {
         case .lounge:
             if let v = sense.visitSpot {
                 // Se acerca a lo que escribes para ofrecer ayuda (💡), sin tapar tu ventana. Si escribes, se va.
                 if hypot(v.x - center.x, v.y - center.y) > 3 { goal = v; speed = 90 } else { look = (0, 1); sitting = true }
+            } else if desktopFree {
+                (goal, speed) = roam(now)
             } else if activity == .walking {
                 if hypot(corner.x - center.x, corner.y - center.y) > 3 { goal = corner; speed = 70 }
                 else {

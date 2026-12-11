@@ -59,6 +59,21 @@ enum FrontApp {
     /// La ventana principal (la primera grande) de esa app
     static func window(of pid: pid_t) -> NSRect? { windows(of: pid).first { $0.width > 200 && $0.height > 150 } }
 
+    /// ¿Esa pantalla está despejada? Sin ventanas normales de otras apps (las minimizadas u ocultas no cuentan).
+    /// Solo geometría, como `windows(of:)`: no pide permisos ni lee títulos.
+    static func screenIsClear(_ screen: NSRect) -> Bool {
+        let me = ProcessInfo.processInfo.processIdentifier
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let topY = NSScreen.screens.first?.frame.maxY ?? 0
+        return !list.contains { w in
+            guard (w[kCGWindowOwnerPID as String] as? Int32) != me, (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
+                  let bd = w[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: bd as CFDictionary), r.width > 120, r.height > 90 else { return false }
+            return NSRect(x: r.minX, y: topY - r.maxY, width: r.width, height: r.height).intersects(screen)
+        }
+    }
+
     /// ¿Estás presentando o en una llamada? App de videollamada, Keynote/PowerPoint al frente, o la app del frente
     /// en pantalla completa (salvo un video, que ya tiene su propio modo para mirarlo)
     static func presenting(videoPlaying: Bool) -> Bool {

@@ -8,7 +8,7 @@ let ink = NSColor(srgbRed: 0.10, green: 0.09, blue: 0.08, alpha: 1)
 
 enum Mood { case lounge, chase, scared, held, happy, watch, clean }
 let reactRadius: CGFloat = 150                  // distancia (px) a la que reacciona al cursor
-enum Activity { case walking, phone, book, nap }      // qué hace en su esquina
+enum Activity { case walking, phone, book, nap, look, play }   // qué hace en su esquina o paseando (look = mira alrededor, play = saltitos)
 enum Media { case none, music, video }
 
 /// Botonera de Ajustes → Modelo: Haiku · bajo · medio · alto · Sonnet.
