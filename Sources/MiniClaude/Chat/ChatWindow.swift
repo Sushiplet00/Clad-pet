@@ -15,6 +15,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var pendingOrganize: Organize.Plan?
     var pendingMail: MailOrganize.Plan?
     var pendingAgenda: Agenda.Plan?
+    var pendingConfirm: (yes: () -> Void, cancel: String)?   // una pregunta de sí o no (ver confirm)
     var retried = false
 
     let systemPrompt = """
@@ -154,6 +155,20 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             if words.contains("no") || words.contains("cancela") || words.contains("nada") {
                 append("Mini Claude", "Ok, no muevo nada.", orange); return
             }
+        }
+
+        // Respuesta a una pregunta de sí o no (revisar lo copiado, copiar la corrección, ordenar Descargas)
+        if let c = pendingConfirm {
+            pendingConfirm = nil
+            let yes = ["si", "dale", "ok", "okay", "ya", "hazlo", "yes", "claro", "va", "bueno", "listo", "copialo"]
+            let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
+            if words.contains(where: { yes.contains($0) }) && !words.contains("no") { c.yes(); return }
+            if words.contains("no") || words.contains("cancela") || words.contains("nada") { append("Mini Claude", c.cancel, orange); return }
+        }
+
+        // "revisa lo que copié": lo lee solo porque se lo pediste, y pregunta antes de copiar la corrección
+        if ["revisa lo que copie", "revisa lo copiado", "revisa el texto copiado", "revisame lo que copie", "revisa lo que tengo copiado"].contains(where: { f.hasPrefix($0) }) {
+            pet.reviewClipboard(); return
         }
 
         // Respuesta a "¿los agrego al calendario?"

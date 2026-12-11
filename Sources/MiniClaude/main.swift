@@ -61,6 +61,7 @@ mainMenu.addItem(editItem)
 app.mainMenu = mainMenu
 
 let screenshots = ScreenshotWatcher { pet.snap() }
+pet.sense.start()                            // app al frente, portapapeles, Descargas, tarjetas de cámara
 
 let pill = SleepPill(pet: pet)
 pet.onSleepChange = { [weak pill] asleep in pill?.update(asleep: asleep) }

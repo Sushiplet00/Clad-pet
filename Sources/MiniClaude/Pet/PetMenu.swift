@@ -148,6 +148,7 @@ extension Pet {
         mood = .happy; until = CACurrentMediaTime() + 1.5; hopV = 5
         say(dragged ? "wiii" : "♥", 1.5)
         clamp()
+        if !dragged { sense.clicked() }               // si mostraba 💡, te ofrece lo que tenía
     }
 
     /// Clic derecho: el menú radial (burbujas que salen de Mini Claude). Las acciones son las mismas de siempre.

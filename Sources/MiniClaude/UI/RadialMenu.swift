@@ -209,6 +209,15 @@ enum RadialIcons {
         "#..ooooo..#",
         "#....o....#",
         "###########"]
+    static let moon = [
+        "..####...",
+        ".##......",
+        "##.......",
+        "##.......",
+        "##.......",
+        "##.......",
+        ".##......",
+        "..####..."]
     static let headphones = [
         "..#######..",
         ".#.......#.",
@@ -341,8 +350,11 @@ final class RadialMenu: NSView {
 
         // Texto copiado
         let write = RadialItem(label: "Texto", icon: RadialIcons.pencil, note: "Lo que tengas copiado", children: [
-            RadialItem(label: "Corregir", icon: RadialIcons.pencil, note: "Ortografía y gramática del texto copiado",
+            RadialItem(label: "Corregir", icon: RadialIcons.pencil, note: "Ortografía y gramática; queda copiado al tiro",
                        action: { p.writeFromMenu("fix", title: "Corregir") }),
+            RadialItem(label: "Revisar lo que copié", icon: RadialIcons.search,
+                       note: aiEnabled ? "Te muestro los cambios y pregunto antes de copiar" : "Corrector de macOS, sin IA",
+                       action: { p.reviewClipboard() }),
             RadialItem(label: "Más formal", text: "Ud.", action: { p.writeFromMenu("formal", title: "Más formal") }),
             RadialItem(label: "Más cercano", text: "hola", action: { p.writeFromMenu("casual", title: "Más cercano") }),
             RadialItem(label: "Más corto", text: "corto", action: { p.writeFromMenu("shorter", title: "Más corto") }),
@@ -407,6 +419,23 @@ final class RadialMenu: NSView {
             RadialItem(label: "Abrir al iniciar sesión", icon: RadialIcons.power, enabled: isApp,
                        note: isApp ? (login ? "Activado" : "Desactivado") : "Solo funciona como app instalada", on: login,
                        action: { p.toggleLoginItem() }),
+            RadialItem(label: ContextSense.quiet ? "No molestar: activado" : "No molestar", icon: RadialIcons.moon,
+                       note: ContextSense.quiet ? "Clic para que vuelva a reaccionar a lo que haces" : "Solo hace lo suyo en su esquina",
+                       on: ContextSense.quiet, action: {
+                ContextSense.quiet.toggle()
+                if ContextSense.quiet { p.sense.endOffer(accepted: false) }
+                p.say(ContextSense.quiet ? "🤫" : "👋", 1.5)
+            }),
+            RadialItem(label: WritingField.wanted ? "Leer lo que escribo: sí" : "Leer lo que escribo", icon: RadialIcons.paper,
+                       enabled: WritingField.insideApp,
+                       note: !WritingField.insideApp ? "Solo funciona como app instalada"
+                           : (WritingField.wanted && !AXIsProcessTrusted() ? "Falta el permiso de Accesibilidad"
+                              : "Notas, TextEdit, Pages y Mail; no guarda nada"),
+                       on: WritingField.wanted, action: {
+                WritingField.wanted.toggle()
+                if WritingField.wanted && !AXIsProcessTrusted() { WritingField.askPermission() }
+                p.say(WritingField.wanted ? "👀✍️" : "🙈", 1.5)
+            }),
             RadialItem(label: "Tamaño mínimo para la SD", icon: RadialIcons.ruler, note: "Ahora: más de \(Offload.human(Offload.threshold))",
                        children: sizes),
             RadialItem(label: "Salir", icon: RadialIcons.door, action: { NSApp.terminate(nil) })])

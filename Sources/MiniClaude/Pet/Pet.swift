@@ -40,6 +40,8 @@ final class Pet: NSView {
     var audioOnSecs = 0, audioOffSecs = 0, soundOn = false
     lazy var chat = ChatWindow(pet: self)
     lazy var radial = RadialMenu(pet: self)       // menú del clic derecho
+    lazy var sense = ContextSense(pet: self)      // qué estás haciendo (sin mirar la pantalla)
+    var presenting = false                         // presentando o en llamada: no ofrece nada
     var menuOpen = false
     var sleepMode = false                          // modo dormir: no reacciona a nada hasta un clic izquierdo
     var sleepStart: CFTimeInterval = 0
@@ -320,6 +322,8 @@ final class Pet: NSView {
             return
         }
 
+        sense.step(now)                                 // contexto: una vez por segundo (ver ContextSense)
+
         // Cambios de ánimo
         if mood != .held && mood != .clean {
             if (mood == .scared || mood == .happy) && now > until { enterLounge() }
@@ -347,17 +351,20 @@ final class Pet: NSView {
         sitting = false
         switch mood {
         case .lounge:
-            if activity == .walking {
+            if let v = sense.visitSpot {
+                // Se acerca a lo que escribes para ofrecer ayuda (💡), sin tapar tu ventana. Si escribes, se va.
+                if hypot(v.x - center.x, v.y - center.y) > 3 { goal = v; speed = 90 } else { look = (0, 1); sitting = true }
+            } else if activity == .walking {
                 if hypot(corner.x - center.x, corner.y - center.y) > 3 { goal = corner; speed = 70 }
                 else {
-                    activity = Bool.random() ? .phone : .book
+                    activity = sense.pickCalm(excluding: .nap)
                     activityUntil = now + .random(in: 20...45)
                     say(activity == .book ? "📖" : "📱", 1.2)
                 }
             } else {
                 // Va cambiando entre el celular, un libro y una siesta
                 if now > activityUntil {
-                    activity = [Activity.phone, .book, .nap].filter { $0 != activity }.randomElement()!
+                    activity = sense.pickCalm(excluding: activity)      // lo que estás haciendo pesa (ver ContextSense)
                     activityUntil = now + (activity == .nap ? .random(in: 20...60) : .random(in: 20...45))
                 }
                 let canNap = media == .none && !thinking
