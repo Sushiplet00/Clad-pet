@@ -42,6 +42,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSCalendarsUsageDescription</key>   <string>Para tu resumen del día y organizar tu semana: leo tus eventos y solo agrego los que me pidas, después de mostrártelos. Nunca cambio ni borro los tuyos.</string>
   <key>NSRemindersFullAccessUsageDescription</key> <string>Para tu resumen del día: leo tus recordatorios pendientes, nunca los cambio.</string>
   <key>NSRemindersUsageDescription</key>   <string>Para tu resumen del día: leo tus recordatorios pendientes, nunca los cambio.</string>
+  <key>NSMicrophoneUsageDescription</key>   <string>Para dictar notas: solo mientras ves que te escucho. El audio no se guarda ni sale de este Mac.</string>
+  <key>NSSpeechRecognitionUsageDescription</key> <string>Para transcribir tus notas dictadas en este Mac, sin mandar tu voz a ningún servidor.</string>
   <key>NSAppleEventsUsageDescription</key>    <string>Para buscar en tus Notas, armar tu resumen del día y organizar tu correo en Mail (con tu confirmación), controlar Spotify o Música, y mostrarte archivos en el Finder.</string>
 </dict>
 </plist>

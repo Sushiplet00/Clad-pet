@@ -15,12 +15,16 @@ final class SleepPill: NSObject {
         update(asleep: pet.sleepMode)
     }
 
-    @objc func toggle() { pet.toggleSleep() }
+    /// Mientras dicta, la pill es el botón para detenerlo
+    @objc func toggle() { if pet.dictation.listening { pet.dictation.stop() } else { pet.toggleSleep() } }
 
     /// Dibuja la pill: cápsula oscura con un Mini Claude pixelado y el estado
     func update(asleep: Bool) {
-        let text = asleep ? "Durmiendo" : "Despierto"
-        let tint = asleep ? NSColor(srgbRed: 0.62, green: 0.72, blue: 1.0, alpha: 1) : orange
+        let listening = pet.dictation.listening
+        item.button?.toolTip = listening ? "Mini Claude te está escuchando: clic para detenerlo"
+                                         : "Mini Claude: clic para dormirlo o despertarlo"
+        let text = listening ? "Escuchando" : (asleep ? "Durmiendo" : "Despierto")
+        let tint = listening ? NSColor.systemRed : (asleep ? NSColor(srgbRed: 0.62, green: 0.72, blue: 1.0, alpha: 1) : orange)
         let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: tint]
         let tw = ceil((text as NSString).size(withAttributes: attrs).width)
@@ -44,6 +48,7 @@ final class SleepPill: NSObject {
             } else {
                 px(4, 4, 2, 2, eye); px(10, 4, 2, 2, eye)
             }
+            if listening { px(15, 9, 3, 3, .systemRed) }      // punto rojo de "grabando"
             NSGraphicsContext.current?.shouldAntialias = true
             (text as NSString).draw(at: NSPoint(x: ox + iconW + 5, y: (h - font.capHeight) / 2 - 3), withAttributes: attrs)
             return true

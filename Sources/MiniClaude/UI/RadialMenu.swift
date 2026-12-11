@@ -209,6 +209,17 @@ enum RadialIcons {
         "#..ooooo..#",
         "#....o....#",
         "###########"]
+    static let mic = [
+        "...###...",
+        "..#ooo#..",
+        "..#ooo#..",
+        "..#ooo#..",
+        "#.#ooo#.#",
+        "#..###..#",
+        ".#.....#.",
+        "..#####..",
+        "....#....",
+        "..#####.."]
     static let moon = [
         "..####...",
         ".##......",
@@ -359,6 +370,11 @@ final class RadialMenu: NSView {
             RadialItem(label: "Más cercano", text: "hola", action: { p.writeFromMenu("casual", title: "Más cercano") }),
             RadialItem(label: "Más corto", text: "corto", action: { p.writeFromMenu("shorter", title: "Más corto") }),
             RadialItem(label: "Redactar algo nuevo", icon: RadialIcons.paper, action: { p.writeFromMenu("draft", title: "Redactar") }),
+            RadialItem(label: p.dictation.listening ? "Detener dictado" : "Dictar una nota", icon: RadialIcons.mic,
+                       enabled: Dictation.possible && (!p.sleepMode || p.dictation.listening),
+                       note: !Dictation.possible ? "Necesita la app instalada con permiso de micrófono"
+                           : (p.dictation.listening ? "Lo que dijiste queda en la ventana" : "Se transcribe en este Mac; el audio no se guarda"),
+                       on: p.dictation.listening, action: { p.dictation.toggle() }),
             RadialItem(label: "Resumir la web copiada", text: "www", note: "Usa el link que tengas copiado", action: { p.webFromMenu() })])
 
         // Buscar y preguntar

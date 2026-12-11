@@ -65,6 +65,7 @@ pet.sense.start()                            // app al frente, portapapeles, Des
 
 let pill = SleepPill(pet: pet)
 pet.onSleepChange = { [weak pill] asleep in pill?.update(asleep: asleep) }
+pet.onDictationChange = { [weak pill] in pill?.update(asleep: pet.sleepMode) }
 
 let timer = Timer(timeInterval: 1.0 / 60, target: pet, selector: #selector(Pet.tick), userInfo: nil, repeats: true)
 RunLoop.main.add(timer, forMode: .common)

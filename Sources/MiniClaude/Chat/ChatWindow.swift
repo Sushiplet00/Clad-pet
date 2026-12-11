@@ -166,6 +166,11 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             if words.contains("no") || words.contains("cancela") || words.contains("nada") { append("Mini Claude", c.cancel, orange); return }
         }
 
+        // Dictar una nota (abre su propia ventana; el micrófono solo mientras se ve que escucha)
+        if ["dictar una nota", "dicta una nota", "quiero dictar", "dictado", "voy a dictar", "dictame"].contains(where: { f.hasPrefix($0) }) {
+            pet.dictation.start(); return
+        }
+
         // "revisa lo que copié": lo lee solo porque se lo pediste, y pregunta antes de copiar la corrección
         if ["revisa lo que copie", "revisa lo copiado", "revisa el texto copiado", "revisame lo que copie", "revisa lo que tengo copiado"].contains(where: { f.hasPrefix($0) }) {
             pet.reviewClipboard(); return

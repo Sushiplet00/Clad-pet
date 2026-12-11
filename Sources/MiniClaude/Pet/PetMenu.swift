@@ -126,6 +126,7 @@ extension Pet {
 
     func goToSleep() {
         defer { onSleepChange?(true) }
+        if dictation.listening { dictation.finish("Me detuve porque me mandaste a dormir.") }
         sleepMode = true
         sleepStart = CACurrentMediaTime()
         if mood == .chase || mood == .scared || mood == .happy || mood == .watch { mood = .lounge; activity = .nap }
@@ -148,6 +149,7 @@ extension Pet {
         mood = .happy; until = CACurrentMediaTime() + 1.5; hopV = 5
         say(dragged ? "wiii" : "♥", 1.5)
         clamp()
+        if !dragged && dictation.listening { dictation.stop(); return }     // un clic sobre él corta el dictado
         if !dragged { sense.clicked() }               // si mostraba 💡, te ofrece lo que tenía
     }
 

@@ -42,6 +42,8 @@ final class Pet: NSView {
     lazy var radial = RadialMenu(pet: self)       // menú del clic derecho
     lazy var sense = ContextSense(pet: self)      // qué estás haciendo (sin mirar la pantalla)
     var presenting = false                         // presentando o en llamada: no ofrece nada
+    lazy var dictation = Dictation(pet: self)     // notas dictadas (micrófono solo mientras se ve que escucha)
+    var onDictationChange: (() -> Void)?
     var menuOpen = false
     var sleepMode = false                          // modo dormir: no reacciona a nada hasta un clic izquierdo
     var sleepStart: CFTimeInterval = 0
@@ -367,7 +369,7 @@ final class Pet: NSView {
                     activity = sense.pickCalm(excluding: activity)      // lo que estás haciendo pesa (ver ContextSense)
                     activityUntil = now + (activity == .nap ? .random(in: 20...60) : .random(in: 20...45))
                 }
-                let canNap = media == .none && !thinking
+                let canNap = media == .none && !thinking && !dictation.listening
                 if activity == .nap && !canNap { activity = Bool.random() ? .phone : .book; activityUntil = now + 30 }
                 if activity != .nap && canNap && now - lastMouseMove > 45 { activity = .nap; activityUntil = now + 60 }
                 sitting = true                     // con música se sienta a disfrutarla con audífonos
@@ -428,7 +430,8 @@ final class Pet: NSView {
         if hop <= 0 { hop = 0; hopV = 0 }
 
         // Globos
-        if thinking { say("🔍" + String(repeating: ".", count: Int(now * 3) % 3 + 1), 1) }
+        if dictation.listening { say("🎙️ te escucho", 1) }
+        else if thinking { say("🔍" + String(repeating: ".", count: Int(now * 3) % 3 + 1), 1) }
         else if napping { say(Int(now) % 2 == 0 ? "z" : "zZ", 1) }
         else if bubble == nil && now > nextChatter {
             if media == .music { say(Bool.random() ? "♪" : "♫", 1.2); nextChatter = now + 3 }

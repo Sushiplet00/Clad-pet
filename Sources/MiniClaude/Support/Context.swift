@@ -298,7 +298,7 @@ final class ContextSense {
     /// ¿Puede hacer algo por su cuenta ahora mismo?
     var free: Bool {
         !ContextSense.quiet && !pet.sleepMode && !pet.presenting && !pet.menuOpen && !pet.thinking && !pet.typing
-            && pet.mood == .lounge && pet.media != .video && !pet.chat.panel.isKeyWindow
+            && pet.mood == .lounge && pet.media != .video && !pet.chat.panel.isKeyWindow && !pet.dictation.listening
     }
 
     /// Lo que estás haciendo pesa al elegir qué hace en su esquina: trabajando, más libro; con fotos, más celular
