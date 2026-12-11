@@ -150,125 +150,99 @@ extension Pet {
         clamp()
     }
 
+    /// Un ítem del menú con esta mascota como destino
+    func item(_ title: String, _ action: Selector?, tag: Int = 0, obj: Any? = nil, enabled: Bool = true, on: Bool = false) -> NSMenuItem {
+        let it = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        it.target = self; it.tag = tag; it.representedObject = obj; it.isEnabled = enabled; it.state = on ? .on : .off
+        return it
+    }
+
+    func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+        let it = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let m = NSMenu(); m.autoenablesItems = false
+        items.forEach { m.addItem($0) }
+        it.submenu = m
+        return it
+    }
+
+    /// Menú del clic derecho, agrupado por tema. Los "deshacer" solo aparecen cuando hay algo que deshacer.
     override func rightMouseDown(with e: NSEvent) {
-        let menu = NSMenu()
-        let ask = NSMenuItem(title: "Preguntar a Claude (Haiku)…", action: #selector(openChat), keyEquivalent: "")
-        ask.target = self
-        menu.addItem(ask)
-        menu.autoenablesItems = false
-        let find = NSMenuItem(title: "Buscar un archivo… 🔍", action: #selector(searchFromMenu), keyEquivalent: "")
-        find.target = self
-        menu.addItem(find)
-        let findIn = NSMenuItem(title: "Buscar por contenido… 🔎", action: #selector(contentSearchFromMenu), keyEquivalent: "")
-        findIn.target = self
-        menu.addItem(findIn)
-        menu.addItem(musicMenu())
-        let mailItem = NSMenuItem(title: "Organizar correos ✉️", action: #selector(mailFromMenu), keyEquivalent: "")
-        mailItem.target = self; mailItem.isEnabled = mood != .clean
-        menu.addItem(mailItem)
-        let mailUndo = NSMenuItem(title: "Deshacer orden de correos", action: #selector(mailUndoFromMenu), keyEquivalent: "")
-        mailUndo.target = self; mailUndo.isEnabled = MailOrganize.canUndo && mood != .clean
-        menu.addItem(mailUndo)
-        let today = NSMenuItem(title: "Resumen del día ☀️", action: #selector(summaryFromMenu(_:)), keyEquivalent: "")
-        today.target = self; today.tag = 1
-        menu.addItem(today)
-        let week = NSMenuItem(title: "Resumen de la semana", action: #selector(summaryFromMenu(_:)), keyEquivalent: "")
-        week.target = self; week.tag = 7
-        menu.addItem(week)
-        let notes = NSMenuItem(title: "Buscar en Notas… 📝", action: #selector(notesFromMenu), keyEquivalent: "")
-        notes.target = self
-        menu.addItem(notes)
-        let tidy = NSMenuItem(title: "Ordenar escritorio 🧹", action: #selector(tidyFromMenu), keyEquivalent: "")
-        tidy.target = self; tidy.isEnabled = mood != .clean
-        menu.addItem(tidy)
-        let undo = NSMenuItem(title: "Deshacer último orden", action: #selector(undoFromMenu), keyEquivalent: "")
-        undo.target = self; undo.isEnabled = Tidy.canUndo && mood != .clean
-        menu.addItem(undo)
-        let paint = NSMenuItem(title: "Colorear carpetas 🎨", action: #selector(paintFromMenu), keyEquivalent: "")
-        paint.target = self; paint.isEnabled = mood != .clean
-        menu.addItem(paint)
-        let unpaint = NSMenuItem(title: "Quitar colores", action: #selector(unpaintFromMenu), keyEquivalent: "")
-        unpaint.target = self; unpaint.isEnabled = Paint.canUndo && mood != .clean
-        menu.addItem(unpaint)
-        let write = NSMenuItem(title: "Texto copiado ✍️", action: nil, keyEquivalent: "")
-        let writeMenu = NSMenu()
-        for (title, key) in [("Corregir", "fix"), ("Más formal", "formal"), ("Más cercano", "casual"), ("Más corto", "shorter")] {
-            let it = NSMenuItem(title: title, action: #selector(writeFromMenu(_:)), keyEquivalent: "")
-            it.target = self; it.representedObject = key
-            writeMenu.addItem(it)
-        }
-        writeMenu.addItem(.separator())
-        let draft = NSMenuItem(title: "Redactar algo nuevo…", action: #selector(writeFromMenu(_:)), keyEquivalent: "")
-        draft.target = self; draft.representedObject = "draft"
-        writeMenu.addItem(draft)
-        write.submenu = writeMenu
-        menu.addItem(write)
-        let web = NSMenuItem(title: "Resumir una web 📰", action: #selector(webFromMenu), keyEquivalent: "")
-        web.target = self
-        menu.addItem(web)
-        let org = NSMenuItem(title: "Organizar 🗂️", action: nil, keyEquivalent: "")
-        let orgMenu = NSMenu()
-        orgMenu.autoenablesItems = false
-        for (title, key) in [("Escritorio por proyecto", "desk-p"), ("Descargas por proyecto", "down-p"),
-                             ("Escritorio por fecha", "desk-d"), ("Descargas por fecha", "down-d")] {
-            let it = NSMenuItem(title: title, action: #selector(organizeFromMenu(_:)), keyEquivalent: "")
-            it.target = self; it.representedObject = key; it.isEnabled = mood != .clean
-            orgMenu.addItem(it)
-        }
-        orgMenu.addItem(.separator())
-        let orgUndo = NSMenuItem(title: "Deshacer organización", action: #selector(organizeUndoFromMenu), keyEquivalent: "")
-        orgUndo.target = self; orgUndo.isEnabled = Organize.canUndo && mood != .clean
-        orgMenu.addItem(orgUndo)
-        org.submenu = orgMenu
-        menu.addItem(org)
-        let unused = NSMenuItem(title: "Sugerir papelera (sin usar hace +\(Unused.days) días) 🗑️", action: #selector(unusedFromMenu), keyEquivalent: "")
-        unused.target = self; unused.isEnabled = mood != .clean
-        menu.addItem(unused)
-        let sd = NSMenuItem(title: "Mandar pesados a la SD (más de \(Offload.human(Offload.threshold))) 💾", action: #selector(offloadFromMenu), keyEquivalent: "")
-        sd.target = self; sd.isEnabled = mood != .clean
-        menu.addItem(sd)
-        let sizeItem = NSMenuItem(title: "Tamaño mínimo para la SD", action: nil, keyEquivalent: "")
-        let sizeMenu = NSMenu()
-        for v in Offload.presets {
-            let it = NSMenuItem(title: "Más de " + Offload.human(v), action: #selector(setThreshold(_:)), keyEquivalent: "")
-            it.target = self; it.representedObject = NSNumber(value: v); it.state = v == Offload.threshold ? .on : .off
-            sizeMenu.addItem(it)
-        }
-        sizeMenu.addItem(.separator())
-        let custom = NSMenuItem(title: Offload.presets.contains(Offload.threshold) ? "Otro tamaño…" : "Otro tamaño… (\(Offload.human(Offload.threshold)))",
-                                action: #selector(customThreshold), keyEquivalent: "")
-        custom.target = self; custom.state = Offload.presets.contains(Offload.threshold) ? .off : .on
-        sizeMenu.addItem(custom)
-        sizeItem.submenu = sizeMenu
-        menu.addItem(sizeItem)
-        let sdBack = NSMenuItem(title: "Traer de vuelta de la SD", action: #selector(offloadUndoFromMenu), keyEquivalent: "")
-        sdBack.target = self; sdBack.isEnabled = Offload.canUndo && mood != .clean
-        menu.addItem(sdBack)
-        if !lastTrashed.isEmpty {
-            let back = NSMenuItem(title: "Sacar de la papelera (\(lastTrashed.count))", action: #selector(restoreTrash), keyEquivalent: "")
-            back.target = self
-            menu.addItem(back)
-        }
-        let cache = NSMenuItem(title: "Limpiar caché 🧽", action: #selector(cacheFromMenu), keyEquivalent: "")
-        cache.target = self; cache.isEnabled = mood != .clean
-        menu.addItem(cache)
-        menu.addItem(.separator())
-        let sleep = NSMenuItem(title: sleepMode ? "Despertar ☀️" : "Dormir 😴", action: #selector(toggleSleep), keyEquivalent: "")
-        sleep.target = self; sleep.isEnabled = mood != .clean
-        menu.addItem(sleep)
-        menu.addItem(.separator())
-        let ai = NSMenuItem(title: "Usar IA (Claude)", action: #selector(toggleAI), keyEquivalent: "")
-        ai.target = self; ai.state = aiEnabled ? .on : .off
-        menu.addItem(ai)
-        let login = NSMenuItem(title: "Abrir al iniciar sesión", action: #selector(toggleLoginItem), keyEquivalent: "")
-        login.target = self
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        login.isEnabled = Bundle.main.bundleURL.pathExtension == "app"
-        menu.addItem(login)
-        menu.addItem(withTitle: "Salir", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        let menu = buildMenu()
         menuOpen = true                                 // el menú bloquea hasta que eliges o lo cierras
         NSMenu.popUpContextMenu(menu, with: e, for: self)
         menuOpen = false
+    }
+
+    func buildMenu() -> NSMenu {
+        let free = mood != .clean                       // mientras barre o pinta no se empieza otra tarea
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+
+        menu.addItem(item("Preguntar a Claude…", #selector(openChat)))
+
+        menu.addItem(submenu("Buscar 🔍", [
+            item("Por nombre…", #selector(searchFromMenu)),
+            item("Por contenido…", #selector(contentSearchFromMenu)),
+            item("En Notas…", #selector(notesFromMenu))]))
+
+        // Archivos: ordenar, organizar, colores, papelera, caché y sus "deshacer"
+        var files: [NSMenuItem] = [
+            item("Ordenar escritorio por tipo 🧹", #selector(tidyFromMenu), enabled: free),
+            item("Escritorio por proyecto", #selector(organizeFromMenu(_:)), obj: "desk-p", enabled: free),
+            item("Descargas por proyecto", #selector(organizeFromMenu(_:)), obj: "down-p", enabled: free),
+            item("Escritorio por fecha", #selector(organizeFromMenu(_:)), obj: "desk-d", enabled: free),
+            item("Descargas por fecha", #selector(organizeFromMenu(_:)), obj: "down-d", enabled: free),
+            .separator(),
+            item("Colorear carpetas 🎨", #selector(paintFromMenu), enabled: free),
+            item("Sugerir papelera (sin usar +\(Unused.days) días) 🗑️", #selector(unusedFromMenu), enabled: free),
+            item("Limpiar caché 🧽", #selector(cacheFromMenu), enabled: free)]
+        var undos: [NSMenuItem] = []
+        if Tidy.canUndo { undos.append(item("Deshacer orden por tipo", #selector(undoFromMenu), enabled: free)) }
+        if Organize.canUndo { undos.append(item("Deshacer organización", #selector(organizeUndoFromMenu), enabled: free)) }
+        if Paint.canUndo { undos.append(item("Quitar colores", #selector(unpaintFromMenu), enabled: free)) }
+        if !lastTrashed.isEmpty { undos.append(item("Sacar de la papelera (\(lastTrashed.count))", #selector(restoreTrash))) }
+        if !undos.isEmpty { files += [.separator()] + undos }
+        menu.addItem(submenu("Archivos 🗂️", files))
+
+        // Tarjeta SD: mandar, tamaño y traer de vuelta
+        var sizes = Offload.presets.map { v in
+            item("Más de " + Offload.human(v), #selector(setThreshold(_:)), obj: NSNumber(value: v), on: v == Offload.threshold)
+        }
+        sizes += [.separator(), item(Offload.presets.contains(Offload.threshold) ? "Otro tamaño…" : "Otro tamaño… (\(Offload.human(Offload.threshold)))",
+                                     #selector(customThreshold), on: !Offload.presets.contains(Offload.threshold))]
+        var sd = [item("Mandar pesados (más de \(Offload.human(Offload.threshold)))", #selector(offloadFromMenu), enabled: free),
+                  submenu("Tamaño mínimo", sizes)]
+        if Offload.canUndo { sd.append(item("Traer de vuelta", #selector(offloadUndoFromMenu), enabled: free)) }
+        menu.addItem(submenu("Tarjeta SD 💾", sd))
+
+        // Texto: lo copiado (corregir, tono) y resumir el link copiado
+        menu.addItem(submenu("Texto copiado ✍️", [
+            item("Corregir", #selector(writeFromMenu(_:)), obj: "fix"),
+            item("Más formal", #selector(writeFromMenu(_:)), obj: "formal"),
+            item("Más cercano", #selector(writeFromMenu(_:)), obj: "casual"),
+            item("Más corto", #selector(writeFromMenu(_:)), obj: "shorter"),
+            .separator(),
+            item("Resumir la web copiada 📰", #selector(webFromMenu)),
+            item("Redactar algo nuevo…", #selector(writeFromMenu(_:)), obj: "draft")]))
+
+        // Correo y resúmenes
+        var mail = [item("Resumen del día ☀️", #selector(summaryFromMenu(_:)), tag: 1),
+                    item("Resumen de la semana", #selector(summaryFromMenu(_:)), tag: 7),
+                    .separator(),
+                    item("Organizar correos ✉️", #selector(mailFromMenu), enabled: free)]
+        if MailOrganize.canUndo { mail.append(item("Deshacer orden de correos", #selector(mailUndoFromMenu), enabled: free)) }
+        menu.addItem(submenu("Mi día ☀️", mail))
+
+        menu.addItem(musicMenu())
+
+        menu.addItem(.separator())
+        menu.addItem(item(sleepMode ? "Despertar ☀️" : "Dormir 😴", #selector(toggleSleep), enabled: free))
+        menu.addItem(submenu("Ajustes ⚙️", [
+            item("Usar IA (Claude)", #selector(toggleAI), on: aiEnabled),
+            item("Abrir al iniciar sesión", #selector(toggleLoginItem), enabled: Bundle.main.bundleURL.pathExtension == "app",
+                 on: SMAppService.mainApp.status == .enabled)]))
+        menu.addItem(withTitle: "Salir", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        return menu
     }
 
     @objc func mailFromMenu() {
