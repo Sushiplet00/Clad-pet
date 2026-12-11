@@ -413,7 +413,7 @@ final class Dictation: NSObject, NSWindowDelegate {
         list.append(BlockButton("Descartar") { [weak self] in self?.discard() })
         setButtons(list)
         note.stringValue = pet.chat.aiOn
-            ? "No se ha guardado nada. \"Con IA\" manda el texto (no el audio) a \(AI.destination)."
+            ? "No se ha guardado nada. \"Con IA\" manda el texto (no el audio) a Anthropic."
             : "No se ha guardado nada. Sin IA: la nota nunca salió de este Mac."
     }
 

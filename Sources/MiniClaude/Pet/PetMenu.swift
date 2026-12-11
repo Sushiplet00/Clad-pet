@@ -241,6 +241,14 @@ extension Pet {
     @objc func unusedFromMenu() { openChat(); chat.proposeUnused() }
 
 
+    func toggleAI() {
+        aiEnabled.toggle()
+        chat.updateTitle()
+        say(aiEnabled ? "IA encendida 🧠" : "IA apagada", 2)
+    }
+
+    func openProfile() { ProfileWindow.shared.show(pet: self, firstRun: false) }
+
     func setThreshold(_ v: Int64) {
         Offload.threshold = v
         say("> " + Offload.human(v), 1.5)
