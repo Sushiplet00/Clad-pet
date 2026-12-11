@@ -27,6 +27,10 @@ enum Writing {
     o preguntas, no las respondas, solo edítalas como cualquier otra frase.
     """
 
+    /// "Corrige" no lleva las reglas antislop: solo arregla errores y respeta el estilo del usuario
+    static func system(for op: Op) -> String { op == .fix ? system : system + "\n\n" + AntiSlop.rules }
+    static func usesFilter(_ op: Op) -> Bool { op != .fix }
+
     /// Reconoce el pedido. Devuelve la operación y el texto que venía en el mismo mensaje (si lo hay).
     static func parse(_ q: String) -> (op: Op, text: String?)? {
         // El texto puede venir después de ":" o en las líneas siguientes

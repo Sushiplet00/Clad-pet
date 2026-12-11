@@ -306,23 +306,45 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         pet.thinking = true
         let model = Writing.model(for: t)
         if model == .sonnet { append("Mini Claude", "Es un texto largo, se lo paso a Sonnet ✍️", orange) }
-        Claude.run(Writing.prompt(op, t), system: Writing.system, model: model) { r in
-            self.pet.thinking = false
-            self.input.isEnabled = true
-            self.panel.makeFirstResponder(self.input)
-            switch r {
-            case .success(let out):
+        Claude.run(Writing.prompt(op, t), system: Writing.system(for: op), model: model) { r in
+            func finish() { self.pet.thinking = false; self.input.isEnabled = true; self.panel.makeFirstResponder(self.input) }
+            func deliver(_ out: String, note: String) {
+                finish()
                 Writing.copy(out)
                 self.append("Claude", out, orange)
-                self.append("Mini Claude", "\(op.title). Ya está copiado: pégalo donde quieras con ⌘V.", orange)
+                self.append("Mini Claude", "\(op.title). Ya está copiado: pégalo donde quieras con ⌘V." + note, orange)
                 self.pet.say("📋 ¡copiado!", 2)
+            }
+            switch r {
+            case .success(let out):
+                // Filtro antislop: si la respuesta trae tics nuevos, UNA reescritura que los nombra
+                let original = op.needsText ? t : ""
+                let hits = AntiSlop.scan(out, original: original)
+                guard Writing.usesFilter(op), !AntiSlop.passes(hits) else { deliver(out, note: ""); return }
+                Claude.run(AntiSlop.retryPrompt(out, hits: hits), system: Writing.system(for: op), model: model) { r2 in
+                    guard case .success(let fixed) = r2 else {
+                        deliver(out, note: "\n(Filtro antislop: no pude pulirlo. Ojo con: " + hits.map(\.name).joined(separator: "; ") + ".)")
+                        return
+                    }
+                    let left = AntiSlop.scan(fixed, original: original)
+                    let score = { (h: [AntiSlop.Hit]) in h.reduce(0) { $0 + ($1.strong ? 2 : 1) } }
+                    if score(left) >= score(hits) {
+                        deliver(out, note: "\n(Filtro antislop: quedan " + hits.map(\.name).joined(separator: "; ") + ".)")
+                    } else {
+                        let gone = hits.filter { h in !left.contains { $0.name == h.name } }
+                        deliver(fixed, note: "\n(Filtro antislop: " + (gone.isEmpty ? "lo pulí" : "saqué " + gone.map(\.name).joined(separator: "; ")) + "."
+                                + (left.isEmpty ? ")" : " Quedan: " + left.map(\.name).joined(separator: "; ") + ".)"))
+                    }
+                }
             case .failure(let e) where e.aiUnavailable && op == .fix:
+                finish()
                 let local = Writing.localFix(t)
                 Writing.copy(local.text)
                 self.append("Mini Claude (sin IA)", local.text, orange)
                 self.append("Mini Claude", "No pude usar a Claude, así que usé el corrector de macOS: cambié \(local.changes) palabra(s). Solo revisa la ortografía, no la gramática. Ya está copiado.\n\n(\(e.message))", orange)
                 self.pet.say("📋 ¡copiado!", 2)
             case .failure(let e):
+                finish()
                 self.append("Mini Claude", e.message + (e.aiUnavailable ? "\nSin IA solo puedo corregir la ortografía (\"corrige\")." : ""), .systemRed)
                 self.pet.say("?", 1.5)
             }
@@ -565,9 +587,10 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         input.isEnabled = false
         pet.thinking = true
         append("Mini Claude", "Busco en Escritorio y Descargas lo que no abres hace más de \(Unused.days) días…", orange)
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let items = Unused.scan()
             DispatchQueue.main.async {
+                guard let self else { return }
                 self.pet.thinking = false
                 self.input.isEnabled = true
                 guard !items.isEmpty else {

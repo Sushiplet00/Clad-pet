@@ -140,10 +140,12 @@ final class Pet: NSView {
         tidyUntil = .infinity
         mood = .clean
         say(emoji, 1.5)
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let msg = work()
             DispatchQueue.main.async {
-                self.onWorkFinished = { [unowned self] now in
+                guard let self else { return }
+                self.onWorkFinished = { [weak self] now in
+                    guard let self else { return }
                     self.mood = .happy; self.until = now + 1.5; self.hopV = 5; self.say("✨", 2)
                     done(msg)
                 }
