@@ -56,9 +56,10 @@ enum FileSearch {
                 add(URL(fileURLWithPath: m.to), "lo moví ahí cuando ordené el escritorio")
             }
         }
-        // 2. El escritorio y sus carpetas
-        if let en = FileManager.default.enumerator(at: Tidy.desktop, includingPropertiesForKeys: nil,
-                                                   options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
+        // 2. El escritorio y las carpetas que dijiste que usas seguido ("Sobre ti"), a fondo
+        for root in [Tidy.desktop] + Profile.searchFolders {
+            guard hits.count < 15, let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil,
+                                                   options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
             var visited = 0
             for case let u as URL in en {
                 visited += 1

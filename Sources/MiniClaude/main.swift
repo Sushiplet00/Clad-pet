@@ -67,6 +67,11 @@ let pill = SleepPill(pet: pet)
 pet.onSleepChange = { [weak pill] asleep in pill?.update(asleep: asleep) }
 pet.onDictationChange = { [weak pill] in pill?.update(asleep: pet.sleepMode) }
 
+// Primer arranque: "Sobre ti", una sola vez ("Ahora no" también cuenta). Después vive en Ajustes → Sobre ti
+if !Profile.exists && !Profile.asked {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { pet.say("¡hola!", 1.5); ProfileWindow.shared.show(pet: pet, firstRun: true) }
+}
+
 let timer = Timer(timeInterval: 1.0 / 60, target: pet, selector: #selector(Pet.tick), userInfo: nil, repeats: true)
 RunLoop.main.add(timer, forMode: .common)
 app.run()

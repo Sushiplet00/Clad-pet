@@ -33,9 +33,9 @@ enum Tidy {
         var moves: [Move] = []
         for url in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { continue }
-            if root != nil && ["Imágenes", "Capturas", "Videos", "Audio", "Documentos", "Comprimidos", "Otros"]
-                .contains(url.deletingLastPathComponent().lastPathComponent) { continue }
-            let folder = desktop.appendingPathComponent(category(url))
+            if root != nil && Profile.categories.contains(url.deletingLastPathComponent().lastPathComponent) { continue }
+            let cat = category(url)
+            let folder = (root == nil ? Profile.destination(for: cat) : nil) ?? desktop.appendingPathComponent(cat)
             var dest = folder.appendingPathComponent(url.lastPathComponent)
             var n = 2
             while fm.fileExists(atPath: dest.path) || reserved.contains(dest.path) {   // nunca pisa un archivo
@@ -72,7 +72,13 @@ enum Tidy {
             if fm.fileExists(atPath: m.to) && !fm.fileExists(atPath: m.from),
                (try? fm.moveItem(atPath: m.to, toPath: m.from)) != nil { ok += 1 } else { failed += 1 }
         }
-        for dir in Set(moves.map { URL(fileURLWithPath: $0.to).deletingLastPathComponent().path }) {
+        // Solo las carpetas por tipo que creó el orden, al lado de donde estaban los archivos. Nunca una carpeta
+        // que elegiste como destino en "Sobre ti" (por ejemplo ~/Pictures), aunque quede vacía.
+        let created = Set(moves.compactMap { m -> String? in
+            let dir = URL(fileURLWithPath: m.to).deletingLastPathComponent()
+            return dir.deletingLastPathComponent().path == URL(fileURLWithPath: m.from).deletingLastPathComponent().path ? dir.path : nil
+        })
+        for dir in created {
             let rest = (try? fm.contentsOfDirectory(atPath: dir))?.filter { $0 != ".DS_Store" } ?? ["?"]
             if rest.isEmpty { try? fm.removeItem(atPath: dir) }
         }

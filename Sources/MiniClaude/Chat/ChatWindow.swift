@@ -18,17 +18,23 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var pendingConfirm: (yes: () -> Void, cancel: String)?   // una pregunta de sí o no (ver confirm)
     var retried = false
 
-    let systemPrompt = """
+    let systemBase = """
     Eres Mini Claude, una pequeña mascota que vive en el escritorio del usuario. \
     Responde preguntas rápidas de forma breve, clara y amable, en el idioma del usuario. \
     Usa texto plano, sin tablas ni markdown pesado.
     """
+    /// Lo que contaste en "Sobre ti" va solo aquí, en el chat (ver Profile.promptLine)
+    var systemPrompt: String { systemBase + Profile.promptLine() }
+    var aiOn: Bool { aiEnabled && AI.ready }
+
+    /// "Mini Claude · Claude", "Mini Claude · Modelo de Apple"… o "sin IA"
+    func updateTitle() { panel.title = "Mini Claude · " + (aiOn ? AI.who("haiku") : "sin IA") }
 
     init(pet: Pet) {
         self.pet = pet
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420),
                         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        panel.title = "Mini Claude · Haiku"
+        panel.title = "Mini Claude"
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -305,6 +311,18 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             append("Mini Claude", Claude.Failure.disabled.message + " Sin IA puedo: ordenar, organizar por fecha o prefijo, sugerir papelera, buscar archivos, corregir ortografía, colorear carpetas, SD y caché.", orange)
             return
         }
+        if AI.provider != .claudeCode {
+            // Otra IA: pregunta suelta, sin memoria de la conversación (solo Claude Code la guarda)
+            guard AI.ready else { append("Mini Claude", "Falta configurar \(AI.provider.title): clic derecho → Ajustes → IA.", orange); return }
+            input.isEnabled = false; pet.thinking = true; lastQuestion = q
+            AI.ask(q, model: "haiku", system: systemPrompt) { [weak self] ok, text in
+                guard let self = self else { return }
+                self.pet.thinking = false; self.input.isEnabled = true; self.panel.makeFirstResponder(self.input)
+                if ok { self.append(AI.who("haiku"), text.isEmpty ? "(sin respuesta)" : text, orange); self.pet.say("♥", 1.2) }
+                else { self.append("Mini Claude", text.isEmpty ? "La IA no respondió." : text, .systemRed); self.pet.say("?", 1.5) }
+            }
+            return
+        }
         guard let claude = ChatWindow.claudePath() else {
             append("Mini Claude", "No encontré el comando `claude`. Instala Claude Code para chatear.", .systemRed)
             return
@@ -315,7 +333,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: claude)
-        p.arguments = ["-p", "--model", "haiku", "--tools", "", "--strict-mcp-config",
+        p.arguments = ["-p", "--model", AI.tier("haiku"), "--tools", "", "--strict-mcp-config",
                        "--setting-sources", "", "--system-prompt", systemPrompt]
             + (started ? ["--resume", sessionID] : ["--session-id", sessionID])
         p.currentDirectoryURL = Tidy.logURL.deletingLastPathComponent()

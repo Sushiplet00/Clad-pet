@@ -403,7 +403,7 @@ final class Dictation: NSObject, NSWindowDelegate {
             BlockButton("Copiar") { [weak self] in self?.copy() },
             BlockButton("Guardar…", key: "s") { [weak self] in self?.save() }]
         list.last?.keyEquivalentModifierMask = .command
-        if aiEnabled {
+        if pet.chat.aiOn {
             list.append(BlockButton("Ordenar con IA") { [weak self] in self?.withAI(summary: false) })
             list.append(BlockButton("Resumir con IA") { [weak self] in self?.withAI(summary: true) })
         }
@@ -412,8 +412,8 @@ final class Dictation: NSObject, NSWindowDelegate {
         }
         list.append(BlockButton("Descartar") { [weak self] in self?.discard() })
         setButtons(list)
-        note.stringValue = aiEnabled
-            ? "No se ha guardado nada. \"Con IA\" manda el texto (no el audio) a Anthropic."
+        note.stringValue = pet.chat.aiOn
+            ? "No se ha guardado nada. \"Con IA\" manda el texto (no el audio) a \(AI.destination)."
             : "No se ha guardado nada. Sin IA: la nota nunca salió de este Mac."
     }
 

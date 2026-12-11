@@ -139,7 +139,7 @@ extension Pet {
         let now = CACurrentMediaTime()
         mood = .happy; until = now + 1.5; hopV = 5
         lastInteraction = now
-        say("¡buenos días!", 1.5)
+        say(Profile.firstName.map { "¡buenos días, \($0)!" } ?? "¡buenos días!", 1.5)
     }
 
     @objc func toggleSleep() { if sleepMode { wakeUp() } else { goToSleep() } }
@@ -240,10 +240,6 @@ extension Pet {
 
     @objc func unusedFromMenu() { openChat(); chat.proposeUnused() }
 
-    @objc func toggleAI() {
-        aiEnabled.toggle()
-        say(aiEnabled ? "IA encendida 🧠" : "IA apagada", 2)
-    }
 
     func setThreshold(_ v: Int64) {
         Offload.threshold = v

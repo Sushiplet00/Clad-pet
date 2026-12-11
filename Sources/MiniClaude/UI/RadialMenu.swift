@@ -220,6 +220,16 @@ enum RadialIcons {
         "..#####..",
         "....#....",
         "..#####.."]
+    static let person = [
+        "...###...",
+        "..#####..",
+        "..#####..",
+        "...###...",
+        ".........",
+        ".#######.",
+        "##ooooo##",
+        "##ooooo##",
+        "#########"]
     static let moon = [
         "..####...",
         ".##......",
@@ -427,11 +437,42 @@ final class RadialMenu: NSView {
                         on: custom, action: { p.customThreshold() })]
         let isApp = Bundle.main.bundleURL.pathExtension == "app"
         let login = SMAppService.mainApp.status == .enabled
+        // Quién responde. Solo lo elegido recibe tu texto; las que pagan por uso lo dicen en la nota
+        let aiItems: [RadialItem] = [
+            RadialItem(label: "Sin IA", icon: RadialIcons.gear, note: "Palabras clave; nada sale de tu Mac",
+                       on: !aiEnabled, action: { p.chooseAI(nil) }),
+            RadialItem(label: "Claude Code", icon: RadialIcons.chip, enabled: hasClaude,
+                       note: hasClaude ? "Tu suscripción a Claude. Sin clave, sin cobro extra" : "Instala Claude Code y corre: claude auth login",
+                       on: aiEnabled && AI.provider == .claudeCode, action: { p.chooseAI(.claudeCode) }),
+            RadialItem(label: "Modelo de Apple (en este Mac)", icon: RadialIcons.chip, enabled: AppleModel.status == nil,
+                       note: AppleModel.status ?? "Gratis y nada sale de tu Mac, pero se equivoca más que Claude",
+                       on: aiEnabled && AI.provider == .apple, action: { p.chooseAI(.apple) }),
+            RadialItem(label: "Ollama (en este Mac)", icon: RadialIcons.chip,
+                       note: AI.ollamaModel.map { "Gratis, nada sale de tu Mac · \($0)" } ?? "Gratis, nada sale de tu Mac. Necesita Ollama abierto",
+                       on: aiEnabled && AI.provider == .ollama, action: { p.chooseAI(.ollama) }),
+            RadialItem(label: "Mi clave de Anthropic", icon: RadialIcons.chip,
+                       note: "Pagas tú por uso. La clave va al Llavero",
+                       on: aiEnabled && AI.provider == .anthropicKey, action: { p.chooseAI(.anthropicKey) }),
+            RadialItem(label: "Otra IA (compatible con OpenAI)", icon: RadialIcons.chip,
+                       note: AI.compatModel.map { "Pagas tú por uso · \($0)" } ?? "OpenAI, Gemini, Groq… Pagas tú por uso",
+                       on: aiEnabled && AI.provider == .compatible, action: { p.chooseAI(.compatible) })]
+        let modelItems: [RadialItem] = [(ModelMode.auto, "Automático", "Haiku; Sonnet para textos largos"),
+                                        (ModelMode.haiku, "Siempre Haiku", "El más rápido y barato"),
+                                        (ModelMode.sonnet, "Siempre Sonnet", "Mejor, pero gasta más cuota o saldo")].map { m in
+            RadialItem(label: m.1, icon: RadialIcons.chip, note: m.2, on: AI.modelMode == m.0, action: {
+                AI.modelMode = m.0; p.chat.updateTitle(); p.say("🧠 " + m.1.lowercased(), 1.5)
+            })
+        }
         let settings = RadialItem(label: "Ajustes", icon: RadialIcons.gear, children: [
-            RadialItem(label: !hasClaude ? "Usar IA (instala Claude Code)" : (aiEnabled ? "IA encendida" : "IA apagada"),
-                       icon: RadialIcons.chip, enabled: hasClaude,
-                       note: hasClaude ? (aiEnabled ? "Clic para apagarla" : "Clic para encenderla") : nil,
-                       on: aiEnabled && hasClaude, action: { p.toggleAI() }),
+            RadialItem(label: "Sobre ti", icon: RadialIcons.person,
+                       note: Profile.exists ? "Lo que me contaste; editar, ver o borrar" : "Cuéntame un poco de ti (opcional)",
+                       action: { p.openProfile() }),
+            RadialItem(label: "IA", icon: RadialIcons.chip,
+                       note: p.chat.aiOn ? "Ahora: " + AI.provider.title : "Ahora: sin IA",
+                       children: aiItems + (aiEnabled && AI.hasTiers
+                           ? [RadialItem(label: "Modelo", icon: RadialIcons.chip,
+                                         note: AI.modelMode == .auto ? "Automático" : AI.who(AI.modelMode.rawValue),
+                                         children: modelItems)] : [])),
             RadialItem(label: "Abrir al iniciar sesión", icon: RadialIcons.power, enabled: isApp,
                        note: isApp ? (login ? "Activado" : "Desactivado") : "Solo funciona como app instalada", on: login,
                        action: { p.toggleLoginItem() }),
