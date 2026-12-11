@@ -253,7 +253,7 @@ final class Dictation: NSObject, NSWindowDelegate {
         textView.isEditable = false
         textView.string = ""
         setButtons([BlockButton("Detener", key: "\u{1b}") { [weak self] in self?.stop() }])
-        note.stringValue = "Detén con Esc, este botón, un clic en Mini Claude o en la barra de menús."
+        note.stringValue = "Detén con Esc, este botón, un clic en Clad o en la barra de menús."
         clock = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tickClock() }
         tickClock()
         watch()

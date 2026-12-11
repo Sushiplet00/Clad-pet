@@ -12,7 +12,7 @@ enum NotesSearch {
         var message: String {
             switch self {
             case .notAllowed:
-                return "macOS no me deja leer Notas todavía. Ve a Ajustes del Sistema → Privacidad y seguridad → Automatización → Mini Claude y activa Notas. Después pídemelo de nuevo."
+                return "macOS no me deja leer Notas todavía. Ve a Ajustes del Sistema → Privacidad y seguridad → Automatización → Clad y activa Notas. Después pídemelo de nuevo."
             case .timeout: return "Notas tardó demasiado en responder. Prueba de nuevo en un momento."
             case .failed(let m): return "No pude leer Notas: \(m)"
             }

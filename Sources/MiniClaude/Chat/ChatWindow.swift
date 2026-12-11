@@ -19,7 +19,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var retried = false
 
     let systemBase = """
-    Eres Mini Claude, una pequeña mascota que vive en el escritorio del usuario. \
+    Eres Clad, una pequeña mascota que vive en el escritorio del usuario. \
     Responde preguntas rápidas de forma breve, clara y amable, en el idioma del usuario. \
     Usa texto plano, sin tablas ni markdown pesado.
     """
@@ -27,14 +27,14 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var systemPrompt: String { systemBase + Profile.promptLine() }
     var aiOn: Bool { aiEnabled && ChatWindow.claudePath() != nil }
 
-    /// "Mini Claude · Haiku · medio", "Mini Claude · Sonnet · alto"… o "sin IA"
-    func updateTitle() { panel.title = "Mini Claude · " + (aiOn ? ModelPrefs.title : "sin IA") }
+    /// "Clad · Haiku · medio", "Clad · Sonnet · alto"… o "sin IA"
+    func updateTitle() { panel.title = "Clad · " + (aiOn ? ModelPrefs.title : "sin IA") }
 
     init(pet: Pet) {
         self.pet = pet
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420),
                         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        panel.title = "Mini Claude · " + (aiEnabled && ChatWindow.claudePath() != nil ? ModelPrefs.title : "sin IA")
+        panel.title = "Clad · " + (aiEnabled && ChatWindow.claudePath() != nil ? ModelPrefs.title : "sin IA")
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -108,12 +108,12 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
             let yes = ["si", "dale", "ok", "okay", "ya", "hazlo", "limpia", "borra", "yes", "claro", "va"]
             if words.contains(where: { yes.contains($0) }) && !words.contains("no") {
-                append("Mini Claude", "¡Voy! Saco la escoba 🧹", orange)
-                pet.startCacheClean(entries) { [weak self] in self?.append("Mini Claude", $0, orange) }
+                append("Clad", "¡Voy! Saco la escoba 🧹", orange)
+                pet.startCacheClean(entries) { [weak self] in self?.append("Clad", $0, orange) }
                 return
             }
             if words.contains("no") || words.contains("cancela") || words.contains("nada") {
-                append("Mini Claude", "Ok, no borro nada.", orange); return
+                append("Clad", "Ok, no borro nada.", orange); return
             }
         }
         if CacheClean.isRequest(q) { proposeCacheClean(); return }
@@ -124,12 +124,12 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
             let yes = ["si", "dale", "ok", "okay", "ya", "hazlo", "muevelos", "yes", "claro", "va"]
             if words.contains(where: { yes.contains($0) }) && !words.contains("no") {
-                append("Mini Claude", "¡Voy! Los llevo a sus carpetas ✉️ (no cierres Mail mientras tanto)", orange)
-                pet.startMailOrganize(plan) { [weak self] in self?.append("Mini Claude", $0, orange) }
+                append("Clad", "¡Voy! Los llevo a sus carpetas ✉️ (no cierres Mail mientras tanto)", orange)
+                pet.startMailOrganize(plan) { [weak self] in self?.append("Clad", $0, orange) }
                 return
             }
             if words.contains("no") || words.contains("cancela") || words.contains("nada") {
-                append("Mini Claude", "Ok, no muevo ningún correo.", orange); return
+                append("Clad", "Ok, no muevo ningún correo.", orange); return
             }
         }
 
@@ -139,12 +139,12 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
             let yes = ["si", "dale", "ok", "okay", "ya", "hazlo", "organiza", "yes", "claro", "va"]
             if words.contains(where: { yes.contains($0) }) && !words.contains("no") {
-                append("Mini Claude", "¡Voy! Saco la escoba 🧹", orange)
-                pet.startOrganize(plan) { [weak self] in self?.append("Mini Claude", $0, orange) }
+                append("Clad", "¡Voy! Saco la escoba 🧹", orange)
+                pet.startOrganize(plan) { [weak self] in self?.append("Clad", $0, orange) }
                 return
             }
             if words.contains("no") || words.contains("cancela") || words.contains("nada") {
-                append("Mini Claude", "Ok, no muevo nada.", orange); return
+                append("Clad", "Ok, no muevo nada.", orange); return
             }
         }
 
@@ -154,12 +154,12 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             let yes = ["si", "sí", "dale", "ok", "okay", "ya", "hazlo", "muevelos", "mueve", "yes", "claro", "de una", "va"]
             let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
             if words.contains(where: { yes.contains($0) }) && !words.contains("no") {
-                append("Mini Claude", "¡Voy! Los llevo a la tarjeta 📦 (no la desconectes hasta que termine)", orange)
-                pet.startOffload(plan) { [weak self] in self?.append("Mini Claude", $0, orange) }
+                append("Clad", "¡Voy! Los llevo a la tarjeta 📦 (no la desconectes hasta que termine)", orange)
+                pet.startOffload(plan) { [weak self] in self?.append("Clad", $0, orange) }
                 return
             }
             if words.contains("no") || words.contains("cancela") || words.contains("nada") {
-                append("Mini Claude", "Ok, no muevo nada.", orange); return
+                append("Clad", "Ok, no muevo nada.", orange); return
             }
         }
 
@@ -169,7 +169,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             let yes = ["si", "dale", "ok", "okay", "ya", "hazlo", "yes", "claro", "va", "bueno", "listo", "copialo"]
             let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
             if words.contains(where: { yes.contains($0) }) && !words.contains("no") { c.yes(); return }
-            if words.contains("no") || words.contains("cancela") || words.contains("nada") { append("Mini Claude", c.cancel, orange); return }
+            if words.contains("no") || words.contains("cancela") || words.contains("nada") { append("Clad", c.cancel, orange); return }
         }
 
         // Dictar una nota (abre su propia ventana; el micrófono solo mientras se ve que escucha)
@@ -188,19 +188,19 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             let yes = ["si", "dale", "ok", "okay", "ya", "hazlo", "agregalos", "agregalo", "yes", "claro", "va", "listo"]
             let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
             if words.contains(where: { yes.contains($0) }) && !words.contains("no") {
-                append("Mini Claude", "¡Voy! Lo anoto en tu calendario 📅", orange)
-                pet.startAgendaSave(plan) { [weak self] in self?.append("Mini Claude", $0, orange) }
+                append("Clad", "¡Voy! Lo anoto en tu calendario 📅", orange)
+                pet.startAgendaSave(plan) { [weak self] in self?.append("Clad", $0, orange) }
                 return
             }
             if words.contains("no") || words.contains("cancela") || words.contains("nada") {
-                append("Mini Claude", "Ok, no agrego nada al calendario.", orange); return
+                append("Clad", "Ok, no agrego nada al calendario.", orange); return
             }
         }
 
         // Calendario: añadir rápido, organizar la semana y deshacer (antes del resumen: "organiza mi semana" no es un resumen)
         if Agenda.isUndoRequest(q) {
-            append("Mini Claude", "Quito los eventos que agregué 📅", orange)
-            pet.startAgendaUndo { [weak self] in self?.append("Mini Claude", $0, orange) }
+            append("Clad", "Quito los eventos que agregué 📅", orange)
+            pet.startAgendaUndo { [weak self] in self?.append("Clad", $0, orange) }
             return
         }
         if let wishes = Agenda.weekRequest(q) { proposeWeek(wishes); return }
@@ -211,22 +211,22 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
         // Música: controles, pedir por ánimo y modo DJ
         if let m = Music.parse(q) {
-            if case .mood = m { append("Mini Claude", "🎧 Buscando qué poner…", orange) }
-            pet.music(m) { [weak self] msg in self?.append("Mini Claude", msg, orange) }
+            if case .mood = m { append("Clad", "🎧 Buscando qué poner…", orange) }
+            pet.music(m) { [weak self] msg in self?.append("Clad", msg, orange) }
             return
         }
 
         // Organizar por proyecto o fecha, deshacerlo, y sugerir papelera por desuso
         if f.contains("organiz") && (f.contains("deshac") || f.contains("deshaz")) && !f.contains("escritorio") {
-            append("Mini Claude", undoOrganize(), orange); return
+            append("Clad", undoOrganize(), orange); return
         }
         if Unused.isRequest(q) { proposeUnused(); return }
         if let o = Organize.parse(q) { proposeOrganize(o.root, mode: o.mode); return }
 
         // Archivos pesados a la tarjeta SD
         if Offload.isUndoRequest(q) {
-            append("Mini Claude", "Voy a buscar tus archivos a la tarjeta 📦", orange)
-            pet.startOffloadUndo { [weak self] in self?.append("Mini Claude", $0, orange) }
+            append("Clad", "Voy a buscar tus archivos a la tarjeta 📦", orange)
+            pet.startOffloadUndo { [weak self] in self?.append("Clad", $0, orange) }
             return
         }
         if Offload.isRequest(q) { proposeOffload(q); return }
@@ -254,8 +254,8 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
         // Organizar correos de Mail (mover o archivar, nunca borrar) y deshacerlo
         if MailOrganize.isUndoRequest(q) {
-            append("Mini Claude", "Devuelvo los correos a la bandeja de entrada ✉️", orange)
-            pet.startMailUndo { [weak self] in self?.append("Mini Claude", $0, orange) }
+            append("Clad", "Devuelvo los correos a la bandeja de entrada ✉️", orange)
+            pet.startMailUndo { [weak self] in self?.append("Clad", $0, orange) }
             return
         }
         if MailOrganize.isRequest(q) { proposeMail(); return }
@@ -285,19 +285,19 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Colores de las carpetas
         if s.contains("carpeta") && (s.contains("color") || s.contains("pinta")) {
             if s.contains("quita") || s.contains("deshac") || s.contains("deshaz") || s.contains("saca") || s.contains("borra") {
-                append("Mini Claude", pet.undoPaint(), orange); return
+                append("Clad", pet.undoPaint(), orange); return
             }
-            append("Mini Claude", "¡Voy! Saco el pincel 🎨", orange)
-            pet.startPaint { [weak self] in self?.append("Mini Claude", $0, orange) }
+            append("Clad", "¡Voy! Saco el pincel 🎨", orange)
+            pet.startPaint { [weak self] in self?.append("Clad", $0, orange) }
             return
         }
         if s.contains("escritorio") || s.contains("desktop") {
             if s.contains("deshac") || s.contains("deshaz") || s.contains("revert") {
-                append("Mini Claude", pet.undoTidy(), orange); return
+                append("Clad", pet.undoTidy(), orange); return
             }
             if s.contains("orden") || s.contains("limpi") || s.contains("organiz") {
-                append("Mini Claude", "¡Voy! Saco la escoba 🧹", orange)
-                pet.startTidy { [weak self] in self?.append("Mini Claude", $0, orange) }
+                append("Clad", "¡Voy! Saco la escoba 🧹", orange)
+                pet.startTidy { [weak self] in self?.append("Clad", $0, orange) }
                 return
             }
         }
@@ -308,11 +308,11 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     /// Le manda la pregunta a Claude Haiku por el comando `claude`
     func ask(_ q: String) {
         guard aiEnabled else {
-            append("Mini Claude", Claude.Failure.disabled.message + " Sin IA puedo: ordenar, organizar por fecha o prefijo, sugerir papelera, buscar archivos, corregir ortografía, colorear carpetas, SD y caché.", orange)
+            append("Clad", Claude.Failure.disabled.message + " Sin IA puedo: ordenar, organizar por fecha o prefijo, sugerir papelera, buscar archivos, corregir ortografía, colorear carpetas, SD y caché.", orange)
             return
         }
         guard let claude = ChatWindow.claudePath() else {
-            append("Mini Claude", "No encontré el comando `claude`. Instala Claude Code para chatear.", .systemRed)
+            append("Clad", "No encontré el comando `claude`. Instala Claude Code para chatear.", .systemRed)
             return
         }
         input.isEnabled = false
@@ -349,21 +349,21 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     func runWriting(_ op: Writing.Op, inline: String?) {
         let text = inline ?? (op.needsText ? Writing.clipboard() : "")
         guard let t = text else {
-            append("Mini Claude", "Primero copia el texto (⌘C) y después pídemelo. También puedes escribirlo después de dos puntos, por ejemplo:  corrige: ayer fuimos ha la playa", orange)
+            append("Clad", "Primero copia el texto (⌘C) y después pídemelo. También puedes escribirlo después de dos puntos, por ejemplo:  corrige: ayer fuimos ha la playa", orange)
             pet.say("?", 1.5)
             return
         }
         input.isEnabled = false
         pet.thinking = true
         let model = Writing.model(for: t)
-        if model == .sonnet { append("Mini Claude", "Es un texto largo, se lo paso a Sonnet ✍️", orange) }
+        if model == .sonnet { append("Clad", "Es un texto largo, se lo paso a Sonnet ✍️", orange) }
         Claude.run(Writing.prompt(op, t), system: Writing.system(for: op), model: model) { r in
             func finish() { self.pet.thinking = false; self.input.isEnabled = true; self.panel.makeFirstResponder(self.input) }
             func deliver(_ out: String, note: String) {
                 finish()
                 Writing.copy(out)
                 self.append("Claude", out, orange)
-                self.append("Mini Claude", "\(op.title). Ya está copiado: pégalo donde quieras con ⌘V." + note, orange)
+                self.append("Clad", "\(op.title). Ya está copiado: pégalo donde quieras con ⌘V." + note, orange)
                 self.pet.say("📋 ¡copiado!", 2)
             }
             switch r {
@@ -394,12 +394,12 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 finish()
                 let local = Writing.localFix(t)
                 Writing.copy(local.text)
-                self.append("Mini Claude (sin IA)", local.text, orange)
-                self.append("Mini Claude", "No pude usar a Claude, así que usé el corrector de macOS: cambié \(local.changes) palabra(s). Solo revisa la ortografía, no la gramática. Ya está copiado.\n\n(\(e.message))", orange)
+                self.append("Clad (sin IA)", local.text, orange)
+                self.append("Clad", "No pude usar a Claude, así que usé el corrector de macOS: cambié \(local.changes) palabra(s). Solo revisa la ortografía, no la gramática. Ya está copiado.\n\n(\(e.message))", orange)
                 self.pet.say("📋 ¡copiado!", 2)
             case .failure(let e):
                 finish()
-                self.append("Mini Claude", e.message + (e.aiUnavailable ? "\nSin IA solo puedo corregir la ortografía (\"corrige\")." : ""), .systemRed)
+                self.append("Clad", e.message + (e.aiUnavailable ? "\nSin IA solo puedo corregir la ortografía (\"corrige\")." : ""), .systemRed)
                 self.pet.say("?", 1.5)
             }
         }
@@ -410,13 +410,13 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     func proposeMail(days: Int = 7) {
         input.isEnabled = false
         pet.thinking = true
-        append("Mini Claude", "Reviso tu bandeja de entrada de los últimos \(days) días (solo remitente y asunto)…", orange)
+        append("Clad", "Reviso tu bandeja de entrada de los últimos \(days) días (solo remitente y asunto)…", orange)
         DispatchQueue.global(qos: .userInitiated).async {
             let inbox = MailOrganize.read(days: days)
             DispatchQueue.main.async {
                 func done() { self.pet.thinking = false; self.input.isEnabled = true; self.panel.makeFirstResponder(self.input) }
-                if !inbox.state.isEmpty { done(); self.append("Mini Claude", inbox.state, orange); self.pet.say("?", 1.5); return }
-                if inbox.messages.isEmpty { done(); self.append("Mini Claude", "Tu bandeja de entrada no tiene correos de los últimos \(days) días ✨", orange); return }
+                if !inbox.state.isEmpty { done(); self.append("Clad", inbox.state, orange); self.pet.say("?", 1.5); return }
+                if inbox.messages.isEmpty { done(); self.append("Clad", "Tu bandeja de entrada no tiene correos de los últimos \(days) días ✨", orange); return }
                 Claude.run(MailOrganize.aiPrompt(inbox), system: MailOrganize.aiSystem) { r in
                     done()
                     switch r {
@@ -440,7 +440,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         var msg = note.map { $0 + "\n" } ?? ""
         guard !plan.moves.isEmpty else {
             msg += "Revisé \(plan.total) correo(s) y no encontré ninguno que convenga mover. Tu bandeja está bien así ✨"
-            append("Mini Claude", msg, orange); return
+            append("Clad", msg, orange); return
         }
         let groups = Dictionary(grouping: plan.moves) { "\($0.to)" + (Set(plan.moves.map(\.account)).count > 1 ? " (\($0.account))" : "") }
         msg += "De \(plan.total) correo(s) de tu bandeja de entrada, propongo mover \(plan.moves.count):\n"
@@ -449,7 +449,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }.joined(separator: "\n")
         msg += "\nNo borro nada ni marco nada como leído. Se puede deshacer.\n¿Los muevo? Responde \"sí\" o \"no\"."
         pendingMail = plan
-        append("Mini Claude", msg, orange)
+        append("Clad", msg, orange)
         pet.say("?", 2)
     }
 
@@ -458,7 +458,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     func summarizeDay(_ days: Int) {
         input.isEnabled = false
         pet.thinking = true
-        append("Mini Claude", "Reviso tu calendario, recordatorios, correos y notas \(DaySummary.period(days)) (solo leo, no cambio nada)…", orange)
+        append("Clad", "Reviso tu calendario, recordatorios, correos y notas \(DaySummary.period(days)) (solo leo, no cambio nada)…", orange)
         DispatchQueue.global(qos: .userInitiated).async {
             let d = DaySummary.gather(days: days)
             DispatchQueue.main.async {
@@ -469,9 +469,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                     switch r {
                     case .success(let text):
                         self.append("Claude", text.replacingOccurrences(of: "**", with: ""), orange)
-                        if !notes.isEmpty { self.append("Mini Claude", "Ojo: " + notes.joined(separator: "\n"), orange) }
+                        if !notes.isEmpty { self.append("Clad", "Ojo: " + notes.joined(separator: "\n"), orange) }
                     case .failure(let e):
-                        self.append("Mini Claude", DaySummary.plain(d) + (e.aiUnavailable && aiEnabled ? "\n\n(Sin IA esta vez: " + e.message + ")" : ""), orange)
+                        self.append("Clad", DaySummary.plain(d) + (e.aiUnavailable && aiEnabled ? "\n\n(Sin IA esta vez: " + e.message + ")" : ""), orange)
                     }
                 }
             }
@@ -486,17 +486,17 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         func done() { pet.thinking = false; input.isEnabled = true; panel.makeFirstResponder(input) }
         func go(_ words: [String]) {
             guard !words.isEmpty else {
-                done(); append("Mini Claude", "¿Qué busco en tus notas? Por ejemplo: ¿qué anoté sobre la clave del wifi?", orange); return
+                done(); append("Clad", "¿Qué busco en tus notas? Por ejemplo: ¿qué anoté sobre la clave del wifi?", orange); return
             }
-            append("Mini Claude", "Busco en tus notas: " + words.joined(separator: ", ") + "… (solo leo, no cambio nada)", orange)
+            append("Clad", "Busco en tus notas: " + words.joined(separator: ", ") + "… (solo leo, no cambio nada)", orange)
             DispatchQueue.global(qos: .userInitiated).async {
                 let r = NotesSearch.find(words)
                 DispatchQueue.main.async {
                     switch r {
                     case .failure(let e):
-                        done(); self.append("Mini Claude", e.message, .systemRed); self.pet.say("?", 1.5)
+                        done(); self.append("Clad", e.message, .systemRed); self.pet.say("?", 1.5)
                     case .success(let notes) where notes.isEmpty:
-                        done(); self.append("Mini Claude", "No encontré notas que digan " + words.joined(separator: " ni ") + ". Prueba con otra palabra.", orange)
+                        done(); self.append("Clad", "No encontré notas que digan " + words.joined(separator: " ni ") + ". Prueba con otra palabra.", orange)
                         self.pet.say("?", 1.5)
                     case .success(let notes):
                         guard aiEnabled else { done(); self.showNotes(notes, words: words, title: "Encontré \(notes.count) nota(s):"); return }
@@ -531,7 +531,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             body.append(NSAttributedString(string: "\n   " + meta + "\n   " + NotesSearch.snippet(n, words: words) + "\n", attributes: dim))
         }
         if notes.count > 10 { body.append(NSAttributedString(string: "…y \(notes.count - 10) más\n", attributes: dim)) }
-        textView.textStorage?.append(NSAttributedString(string: "Mini Claude\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: orange]))
+        textView.textStorage?.append(NSAttributedString(string: "Clad\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: orange]))
         textView.textStorage?.append(body)
         textView.textStorage?.append(NSAttributedString(string: "\n"))
         textView.scrollToEndOfDocument(nil)
@@ -546,23 +546,23 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         func go(_ query: ContentSearch.Query, note: String?) {
             guard !query.words.isEmpty else {
                 pet.thinking = false; input.isEnabled = true
-                append("Mini Claude", "¿Qué decía el archivo? Dime alguna palabra que aparezca adentro, por ejemplo: el PDF donde hablaba del arriendo", orange)
+                append("Clad", "¿Qué decía el archivo? Dime alguna palabra que aparezca adentro, por ejemplo: el PDF donde hablaba del arriendo", orange)
                 return
             }
             let kindLabel = query.kind.flatMap { k in ContentSearch.kinds.first { $0.uti == k }?.label }
-            append("Mini Claude", (note.map { $0 + "\n" } ?? "") + "Busco dentro de tus archivos: " + query.words.joined(separator: ", ")
+            append("Clad", (note.map { $0 + "\n" } ?? "") + "Busco dentro de tus archivos: " + query.words.joined(separator: ", ")
                    + (kindLabel.map { " (solo \($0))" } ?? "") + "…", orange)
             DispatchQueue.global(qos: .userInitiated).async {
                 let r = ContentSearch.search(query)
                 DispatchQueue.main.async {
                     if r.hits.isEmpty {
                         self.pet.thinking = false; self.input.isEnabled = true
-                        self.append("Mini Claude", "No encontré archivos que digan eso. Prueba con otra palabra que recuerdes del texto, o busca por nombre: busca informe", orange)
+                        self.append("Clad", "No encontré archivos que digan eso. Prueba con otra palabra que recuerdes del texto, o busca por nombre: busca informe", orange)
                         self.pet.say("?", 1.5)
                         return
                     }
-                    if r.anyKind { self.append("Mini Claude", "No encontré ningún \(kindLabel ?? "archivo de ese tipo") con eso, pero en otros tipos de archivo sí:", orange) }
-                    if r.loose { self.append("Mini Claude", "Ninguno tenía todas las palabras; estos tienen al menos una:", orange) }
+                    if r.anyKind { self.append("Clad", "No encontré ningún \(kindLabel ?? "archivo de ese tipo") con eso, pero en otros tipos de archivo sí:", orange) }
+                    if r.loose { self.append("Clad", "Ninguno tenía todas las palabras; estos tienen al menos una:", orange) }
                     self.showResults((terms: query.words, hits: r.hits))
                 }
             }
@@ -583,7 +583,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     func proposeOrganize(_ root: (name: String, url: URL), mode: Organize.Mode) {
         let files = Array(Organize.looseFiles(in: root.url).prefix(Organize.maxFiles))
         guard !files.isEmpty else {
-            append("Mini Claude", "\(root.name) no tiene archivos sueltos para organizar ✨", orange); return
+            append("Clad", "\(root.name) no tiene archivos sueltos para organizar ✨", orange); return
         }
         if mode == .date {
             showOrganizePlan(.init(root: root.url, rootName: root.name, groups: Organize.byMonth(files), byAI: false, mode: .date), note: nil)
@@ -591,7 +591,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         input.isEnabled = false
         pet.thinking = true
-        append("Mini Claude", "Miro los nombres de los \(files.count) archivos sueltos de \(root.name) (solo los nombres, no lo que tienen adentro)…", orange)
+        append("Clad", "Miro los nombres de los \(files.count) archivos sueltos de \(root.name) (solo los nombres, no lo que tienen adentro)…", orange)
         Claude.run(Organize.aiPrompt(files), system: Organize.aiSystem) { r in
             self.pet.thinking = false
             self.input.isEnabled = true
@@ -615,7 +615,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         var msg = note.map { $0 + "\n" } ?? ""
         guard !plan.groups.isEmpty else {
             msg += "No encontré grupos claros en \(plan.rootName)." + (plan.mode == .project ? " Puedes probar por fecha: \"organiza \(plan.rootName.lowercased()) por fecha\"." : "")
-            append("Mini Claude", msg, orange); pet.say("?", 1.5); return
+            append("Clad", msg, orange); pet.say("?", 1.5); return
         }
         let total = plan.groups.reduce(0) { $0 + $1.files.count }
         msg += "Propongo mover \(total) archivo(s) de \(plan.rootName) a \(plan.groups.count) carpeta(s):\n"
@@ -626,7 +626,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if plan.groups.count > 15 { msg += "\n• …y \(plan.groups.count - 15) carpetas más" }
         msg += "\nLo demás queda donde está. Se puede deshacer.\n¿Los organizo? Responde \"sí\" o \"no\"."
         pendingOrganize = plan
-        append("Mini Claude", msg, orange)
+        append("Clad", msg, orange)
         pet.say("?", 2)
     }
 
@@ -640,7 +640,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     func proposeUnused() {
         input.isEnabled = false
         pet.thinking = true
-        append("Mini Claude", "Busco en Escritorio y Descargas lo que no abres hace más de \(Unused.days) días…", orange)
+        append("Clad", "Busco en Escritorio y Descargas lo que no abres hace más de \(Unused.days) días…", orange)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let items = Unused.scan()
             DispatchQueue.main.async {
@@ -648,12 +648,12 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 self.pet.thinking = false
                 self.input.isEnabled = true
                 guard !items.isEmpty else {
-                    self.append("Mini Claude", "No encontré archivos sin usar hace más de \(Unused.days) días ✨", orange); return
+                    self.append("Clad", "No encontré archivos sin usar hace más de \(Unused.days) días ✨", orange); return
                 }
                 let total = items.reduce(Int64(0)) { $0 + $1.size }
-                self.append("Mini Claude", "Encontré \(items.count) archivo(s) (\(Offload.human(total))). Te abrí una lista: marca lo que quieras mandar a la papelera (nada va marcado de entrada).", orange)
+                self.append("Clad", "Encontré \(items.count) archivo(s) (\(Offload.human(total))). Te abrí una lista: marca lo que quieras mandar a la papelera (nada va marcado de entrada).", orange)
                 let p = UnusedPanel(items: items) { [weak self] urls in
-                    self?.pet.startTrash(urls) { msg in self?.append("Mini Claude", msg, orange) }
+                    self?.pet.startTrash(urls) { msg in self?.append("Clad", msg, orange) }
                 }
                 p.show()
                 Claude.run(Unused.aiPrompt(items), system: Unused.aiSystem) { r in
@@ -683,7 +683,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             if msg.lowercased().contains("login") || msg.lowercased().contains("authenticate") {
                 msg += "\n\nAbre la Terminal y corre:  claude auth login"
             }
-            append("Mini Claude", msg, .systemRed)
+            append("Clad", msg, .systemRed)
             pet.say("?", 1.5)
         }
     }
@@ -692,7 +692,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     func proposeCacheClean() {
         input.isEnabled = false
         pet.thinking = true
-        append("Mini Claude", "Reviso cuánta caché tienes…", orange)
+        append("Clad", "Reviso cuánta caché tienes…", orange)
         DispatchQueue.global(qos: .userInitiated).async {
             let r = CacheClean.plan()
             DispatchQueue.main.async {
@@ -701,7 +701,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 self.panel.makeFirstResponder(self.input)
                 let total = r.clean.reduce(Int64(0)) { $0 + $1.size }
                 guard !r.clean.isEmpty else {
-                    self.append("Mini Claude", "Tu caché ya está casi vacía, no hay nada que valga la pena limpiar ✨", orange); return
+                    self.append("Clad", "Tu caché ya está casi vacía, no hay nada que valga la pena limpiar ✨", orange); return
                 }
                 var msg = "Puedo liberar unos \(Offload.human(total)) de caché de \(r.clean.count) app(s):\n"
                 msg += r.clean.prefix(10).map { "• \($0.name) — \(Offload.human($0.size))" }.joined(separator: "\n")
@@ -713,7 +713,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 }
                 msg += "\n\nSe borra para siempre (no va a la papelera), pero es seguro: son archivos temporales que las apps vuelven a crear. La caché de macOS no la toco.\n¿La limpio? Responde \"sí\" o \"no\"."
                 self.pendingCache = r.clean
-                self.append("Mini Claude", msg, orange)
+                self.append("Clad", msg, orange)
                 self.pet.say("?", 2)
             }
         }
@@ -724,7 +724,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if let t = Offload.parseThreshold(q) { Offload.threshold = max(t, 10_000_000) }
         input.isEnabled = false
         pet.thinking = true
-        append("Mini Claude", "Reviso Escritorio, Descargas, Documentos y Películas buscando archivos de más de \(Offload.human(Offload.threshold))…", orange)
+        append("Clad", "Reviso Escritorio, Descargas, Documentos y Películas buscando archivos de más de \(Offload.human(Offload.threshold))…", orange)
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Offload.plan()
             DispatchQueue.main.async {
@@ -733,23 +733,23 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 self.panel.makeFirstResponder(self.input)
                 switch r {
                 case .failure(.msg(let msg)):
-                    self.append("Mini Claude", msg, orange); self.pet.say("?", 1.5)
+                    self.append("Clad", msg, orange); self.pet.say("?", 1.5)
                 case .success(let plan):
                     var msg = ""
                     if plan.items.isEmpty {
                         msg = "No encontré archivos de más de \(Offload.human(plan.threshold)) que quepan en \"\(plan.cardName)\" (libre: \(Offload.human(plan.free)))."
                         if !plan.tooBig.isEmpty { msg += "\n\(plan.tooBig.count) no caben o pesan 4 GB o más y la tarjeta está en formato FAT32, que no los acepta." }
                         msg += "\nPuedes probar con otro tamaño, por ejemplo: \"manda a la SD lo de más de 200 MB\"."
-                        self.append("Mini Claude", msg, orange); return
+                        self.append("Clad", msg, orange); return
                     }
                     let total = plan.items.reduce(Int64(0)) { $0 + $1.size }
                     msg = "Encontré \(plan.items.count) archivo(s) pesados (\(Offload.human(total)) en total). La tarjeta \"\(plan.cardName)\" tiene \(Offload.human(plan.free)) libres.\n"
                     msg += plan.items.prefix(12).map { "• \($0.url.lastPathComponent) — \(Offload.human($0.size)) (\($0.root))" }.joined(separator: "\n")
                     if plan.items.count > 12 { msg += "\n• …y \(plan.items.count - 12) más" }
                     if !plan.tooBig.isEmpty { msg += "\n(\(plan.tooBig.count) los dejo: no caben o pesan 4 GB o más y la tarjeta es FAT32)" }
-                    msg += "\n\nLos copio a la carpeta \"Mini Claude\" de la tarjeta, reviso que queden enteros y recién ahí los borro del Mac. Se puede deshacer.\n¿Los muevo? Responde \"sí\" o \"no\"."
+                    msg += "\n\nLos copio a la carpeta \"Clad\" de la tarjeta, reviso que queden enteros y recién ahí los borro del Mac. Se puede deshacer.\n¿Los muevo? Responde \"sí\" o \"no\"."
                     self.pendingOffload = plan
-                    self.append("Mini Claude", msg, orange)
+                    self.append("Clad", msg, orange)
                     self.pet.say("?", 2)
                 }
             }
@@ -761,11 +761,11 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         input.isEnabled = true
         panel.makeFirstResponder(input)
         if r.terms.isEmpty {
-            append("Mini Claude", "¿Qué archivo busco? Escríbeme parte del nombre, por ejemplo: busca informe", orange)
+            append("Clad", "¿Qué archivo busco? Escríbeme parte del nombre, por ejemplo: busca informe", orange)
             return
         }
         if r.hits.isEmpty {
-            append("Mini Claude", "No encontré nada que se llame \"\(r.terms.joined(separator: " "))\". Prueba con otra parte del nombre.", orange)
+            append("Clad", "No encontré nada que se llame \"\(r.terms.joined(separator: " "))\". Prueba con otra parte del nombre.", orange)
             pet.say("?", 1.5)
             return
         }
@@ -784,7 +784,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             if let note = h.note { line += " — " + note }
             body.append(NSAttributedString(string: line + "\n", attributes: dim))
         }
-        let who = NSAttributedString(string: "Mini Claude\n", attributes: [
+        let who = NSAttributedString(string: "Clad\n", attributes: [
             .font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: orange])
         textView.textStorage?.append(who)
         textView.textStorage?.append(body)

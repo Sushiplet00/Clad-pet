@@ -97,7 +97,7 @@ enum DaySummary {
     static func readMail(days: Int) -> (mails: [Mail], state: String) {
         switch jxa(mailScript, [String(days)]) {
         case .failure(.notAllowed):
-            return ([], "No tengo permiso para leer Mail (Ajustes del Sistema → Privacidad y seguridad → Automatización → Mini Claude → Mail).")
+            return ([], "No tengo permiso para leer Mail (Ajustes del Sistema → Privacidad y seguridad → Automatización → Clad → Mail).")
         case .failure(let e): return ([], e.message.replacingOccurrences(of: "Notas", with: "Mail"))
         case .success(let d):
             guard let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return ([], "Mail respondió algo que no entendí.") }
@@ -160,7 +160,7 @@ enum DaySummary {
             sem.signal()
         }
         if sem.wait(timeout: .now() + 120) == .timedOut { return ([], [], "El Calendario no respondió.") }
-        let state = notes.isEmpty ? "" : notes.joined(separator: " y ") + " (Ajustes del Sistema → Privacidad y seguridad → Calendarios / Recordatorios → Mini Claude)."
+        let state = notes.isEmpty ? "" : notes.joined(separator: " y ") + " (Ajustes del Sistema → Privacidad y seguridad → Calendarios / Recordatorios → Clad)."
         return (events, reminders, state)
     }
 

@@ -389,7 +389,7 @@ final class RadialMenu: NSView {
 
         // Buscar y preguntar
         let search = RadialItem(label: "Buscar y preguntar", icon: RadialIcons.search, children: [
-            RadialItem(label: "Preguntarle a Claude", icon: RadialIcons.chat, note: "También: clic sobre Mini Claude", action: { p.openChat() }),
+            RadialItem(label: "Preguntarle a Claude", icon: RadialIcons.chat, note: "También: clic sobre Clad", action: { p.openChat() }),
             RadialItem(label: "Archivo por nombre", icon: RadialIcons.search, action: { p.searchFromMenu() }),
             RadialItem(label: "Archivo por contenido", icon: RadialIcons.paper, note: "\"el PDF donde hablaba de…\"", action: { p.contentSearchFromMenu() }),
             RadialItem(label: "En Notas", text: "Notas", action: { p.notesFromMenu() })])
@@ -788,7 +788,7 @@ final class RadialMenu: NSView {
             let n = levels[h.level][h.index]
             return layoutLabel(n.item.label, n.item.note, near: n.pos, r: n.r)
         }
-        if hoverPet { return layoutLabel("Hablar con Mini Claude", nil, near: CGPoint(x: petRect.midX, y: petRect.midY), r: petRect.height / 2) }
+        if hoverPet { return layoutLabel("Hablar con Clad", nil, near: CGPoint(x: petRect.midX, y: petRect.midY), r: petRect.height / 2) }
         return nil
     }
 

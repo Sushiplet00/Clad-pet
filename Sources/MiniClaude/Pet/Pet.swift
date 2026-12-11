@@ -10,7 +10,8 @@ final class Pet: NSView {
     var activity: Activity = .walking
     var activityUntil: CFTimeInterval = 0
     var corner = CGPoint.zero
-    var desktopFree = false                     // sin ventanas en su pantalla: pasea por todo el escritorio
+    var desktopFree = false                     // hay espacio libre de ventanas: pasea por él
+    var obstacles: [NSRect] = []                // ventanas de otras apps en su pantalla (solo posición y tamaño)
     var nextFreeCheck: CFTimeInterval = 0
     var roamTarget: CGPoint?
     var roamSpeed: CGFloat = 60
@@ -176,7 +177,7 @@ final class Pet: NSView {
                 if let m = Offload.move(i, card: plan.card) { moved.append(m); bytes += i.size; Offload.saveLog([m]) }
                 else { failed.append(i.url.lastPathComponent) }
             }
-            var msg = "¡Listo! Mandé \(moved.count) archivo(s) a \"\(plan.cardName)\" y liberé \(Offload.human(bytes)) en tu Mac.\nQuedaron en la carpeta \"Mini Claude\" de la tarjeta, ordenados por la carpeta de donde venían."
+            var msg = "¡Listo! Mandé \(moved.count) archivo(s) a \"\(plan.cardName)\" y liberé \(Offload.human(bytes)) en tu Mac.\nQuedaron en la carpeta \"Clad\" de la tarjeta, ordenados por la carpeta de donde venían."
             if !failed.isEmpty { msg += "\nNo pude mover \(failed.count) (los dejé donde estaban): " + failed.prefix(5).joined(separator: ", ") }
             msg += "\nPara traerlos de vuelta (con la tarjeta conectada): clic derecho → Archivos → Deshacer → Traer de la SD."
             return msg
@@ -250,31 +251,78 @@ final class Pet: NSView {
 
     // MARK: Paseo libre (escritorio despejado)
 
-    /// Cada 2 s: ¿hay ventanas en su pantalla? Si se despeja, sale a pasear; si aparece una, vuelve a su esquina.
-    /// Con "No molestar", presentando o en modo DJ se queda en su lugar.
+    /// Cada 2 s mira las ventanas de su pantalla y pasea por el espacio que dejan libre (sin ventanas, por toda la
+    /// pantalla). Si queda muy poco espacio, vuelve a su esquina. Si una ventana se le pone encima, se corre.
+    /// Con "No molestar", presentando, en modo DJ o con video se queda en su lugar.
     func checkDesktopFree(_ now: CFTimeInterval) {
         nextFreeCheck = now + 2
-        let free = !ContextSense.quiet && !presenting && !djMode && media != .video && FrontApp.screenIsClear(area())
+        let allowed = !ContextSense.quiet && !presenting && !djMode && media != .video
+        obstacles = allowed ? FrontApp.otherWindows(on: area()) : []
+        let free = allowed && freeFraction() >= 0.08
+        if free && desktopFree {
+            // Movieron o abrieron una ventana: si quedó tapado o su destino quedó tapado, busca otro lugar
+            if !spotIsFree(center) && activity != .walking { activity = .walking; roamTarget = nil }
+            if let t = roamTarget, !spotIsFree(t) || !pathIsFree(center, t) { roamTarget = nil }
+        }
         guard free != desktopFree else { return }
         desktopFree = free
         if free {
-            if activity != .nap { activity = .walking; roamTarget = nil }    // si duerme, lo deja dormir
+            if activity != .nap || !spotIsFree(center) { activity = .walking; roamTarget = nil }   // si duerme en un lugar libre, lo deja
         } else {
             roamTarget = nil
-            enterLounge()                              // apareció una ventana: a su esquina, sin estorbar
+            enterLounge()                              // casi sin espacio libre: a su esquina, como siempre
         }
     }
 
-    /// Un lugar al azar en toda la pantalla, lejos de donde está (para que el paseo se note)
-    func randomSpot() -> CGPoint {
+    /// El rectángulo que ocupa parado en ese punto, con un poco de margen
+    func bodyRect(at p: CGPoint) -> NSRect { NSRect(x: p.x - W / 2 - 8, y: p.y - 4, width: W + 16, height: 12 * U + 12) }
+
+    /// ¿Ahí no tapa ninguna ventana?
+    func spotIsFree(_ p: CGPoint) -> Bool { !obstacles.contains { $0.intersects(bodyRect(at: p)) } }
+
+    /// ¿Puede caminar en línea recta sin pasar por encima de una ventana? (no cuentan las que ya tiene encima al salir)
+    func pathIsFree(_ from: CGPoint, _ to: CGPoint) -> Bool {
+        let blocking = obstacles.filter { !$0.intersects(bodyRect(at: from)) }
+        // Se revisa la franja entre cada par de puntos (la unión de los dos rectángulos), no solo los puntos:
+        // en diagonal, cerca de la esquina de una ventana, un punto y el siguiente pueden quedar libres y el camino no
+        let steps = max(1, Int(hypot(to.x - from.x, to.y - from.y) / 20))
+        func at(_ i: Int) -> NSRect {
+            let t = CGFloat(i) / CGFloat(steps)
+            return bodyRect(at: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
+        }
+        return (0..<steps).allSatisfy { i in
+            let r = at(i).union(at(i + 1))
+            return !blocking.contains { $0.intersects(r) }
+        }
+    }
+
+    /// Qué parte de la pantalla está libre de ventanas (muestreo en grilla)
+    func freeFraction() -> Double {
+        guard !obstacles.isEmpty else { return 1 }
+        let a = area(), n = 16
+        var free = 0
+        for i in 0..<n { for j in 0..<n {
+            let p = CGPoint(x: a.minX + W / 2 + (a.width - W) * CGFloat(i) / CGFloat(n - 1),
+                            y: a.minY + max(a.height - H, 0) * CGFloat(j) / CGFloat(n - 1))
+            if spotIsFree(p) { free += 1 }
+        } }
+        return Double(free) / Double(n * n)
+    }
+
+    /// Un lugar libre al azar, lejos de donde está y al que pueda llegar sin cruzar ventanas. nil si no encuentra.
+    func randomSpot() -> CGPoint? {
         let a = area()
         let minX = a.minX + W / 2 + 10, maxX = a.maxX - W / 2 - 10
         let minY = a.minY, maxY = max(a.minY, a.maxY - H - 10)
-        var best = CGPoint(x: .random(in: minX...maxX), y: .random(in: minY...maxY))
-        for _ in 0..<6 where hypot(best.x - center.x, best.y - center.y) < min(a.width, a.height) / 3 {
-            best = CGPoint(x: .random(in: minX...maxX), y: .random(in: minY...maxY))
+        let far = min(a.width, a.height) / 3
+        var fallback: CGPoint?
+        for _ in 0..<60 {
+            let p = CGPoint(x: .random(in: minX...maxX), y: .random(in: minY...maxY))
+            guard spotIsFree(p), pathIsFree(center, p) else { continue }
+            if hypot(p.x - center.x, p.y - center.y) >= far { return p }
+            if fallback == nil && hypot(p.x - center.x, p.y - center.y) > 40 { fallback = p }
         }
-        return best
+        return fallback
     }
 
     /// Camina a un lugar, se detiene a hacer algo un rato (celular, libro, mirar alrededor, saltitos o una siesta)
@@ -283,7 +331,11 @@ final class Pet: NSView {
         let canNap = media == .none && !thinking && !dictation.listening
         if activity == .walking {
             if roamTarget == nil { roamTarget = randomSpot(); roamSpeed = .random(in: 45...85) }
-            let t = roamTarget!
+            guard let t = roamTarget else {
+                // No hay a dónde ir sin cruzar una ventana: se queda mirando alrededor y vuelve a intentar
+                activity = .look; lastStop = .look; activityUntil = now + 4
+                return (nil, 0)
+            }
             let gx = t.x - center.x
             if hypot(gx, t.y - center.y) > 3 {
                 if abs(gx) > 4 { look = (gx > 0 ? 1 : -1, 0) }        // mira hacia donde camina

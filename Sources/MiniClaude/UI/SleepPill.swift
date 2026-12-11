@@ -11,7 +11,7 @@ final class SleepPill: NSObject {
         super.init()
         item.button?.target = self
         item.button?.action = #selector(toggle)
-        item.button?.toolTip = "Mini Claude: clic para dormirlo o despertarlo"
+        item.button?.toolTip = "Clad: clic para dormirlo o despertarlo"
         update(asleep: pet.sleepMode)
     }
 
@@ -21,8 +21,8 @@ final class SleepPill: NSObject {
     /// Dibuja la pill: cápsula oscura con un Mini Claude pixelado y el estado
     func update(asleep: Bool) {
         let listening = pet.dictation.listening
-        item.button?.toolTip = listening ? "Mini Claude te está escuchando: clic para detenerlo"
-                                         : "Mini Claude: clic para dormirlo o despertarlo"
+        item.button?.toolTip = listening ? "Clad te está escuchando: clic para detenerlo"
+                                         : "Clad: clic para dormirlo o despertarlo"
         let text = listening ? "Escuchando" : (asleep ? "Durmiendo" : "Despierto")
         let tint = listening ? NSColor.systemRed : (asleep ? NSColor(srgbRed: 0.62, green: 0.72, blue: 1.0, alpha: 1) : orange)
         let font = NSFont.systemFont(ofSize: 12, weight: .semibold)

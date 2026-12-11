@@ -59,18 +59,19 @@ enum FrontApp {
     /// La ventana principal (la primera grande) de esa app
     static func window(of pid: pid_t) -> NSRect? { windows(of: pid).first { $0.width > 200 && $0.height > 150 } }
 
-    /// ¿Esa pantalla está despejada? Sin ventanas normales de otras apps (las minimizadas u ocultas no cuentan).
+    /// Las ventanas normales de otras apps sobre esa pantalla, recortadas a ella (las minimizadas u ocultas no cuentan).
     /// Solo geometría, como `windows(of:)`: no pide permisos ni lee títulos.
-    static func screenIsClear(_ screen: NSRect) -> Bool {
+    static func otherWindows(on screen: NSRect) -> [NSRect] {
         let me = ProcessInfo.processInfo.processIdentifier
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let topY = NSScreen.screens.first?.frame.maxY ?? 0
-        return !list.contains { w in
+        return list.compactMap { w in
             guard (w[kCGWindowOwnerPID as String] as? Int32) != me, (w[kCGWindowLayer as String] as? Int) == 0,
                   (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
                   let bd = w[kCGWindowBounds as String] as? NSDictionary,
-                  let r = CGRect(dictionaryRepresentation: bd as CFDictionary), r.width > 120, r.height > 90 else { return false }
-            return NSRect(x: r.minX, y: topY - r.maxY, width: r.width, height: r.height).intersects(screen)
+                  let r = CGRect(dictionaryRepresentation: bd as CFDictionary), r.width > 120, r.height > 90 else { return nil }
+            let cocoa = NSRect(x: r.minX, y: topY - r.maxY, width: r.width, height: r.height).intersection(screen)
+            return cocoa.isEmpty ? nil : cocoa
         }
     }
 
@@ -513,7 +514,7 @@ extension Pet {
         openChat()
         guard !types.contains(ContextSense.concealed), let raw = pb.string(forType: .string),
               !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            chat.append("Mini Claude", "No encontré texto en el portapapeles. Copia lo que quieres revisar y vuelve a pedírmelo.", orange)
+            chat.append("Clad", "No encontré texto en el portapapeles. Copia lo que quieres revisar y vuelve a pedírmelo.", orange)
             return
         }
         chat.review(String(raw.prefix(TextReview.maxChars)), cut: raw.count > TextReview.maxChars)
@@ -523,7 +524,7 @@ extension Pet {
         let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
         openChat()
         guard let moves = try? Tidy.plan(in: folder), !moves.isEmpty else {
-            chat.append("Mini Claude", "Descargas ya está ordenada ✨", orange); return
+            chat.append("Clad", "Descargas ya está ordenada ✨", orange); return
         }
         chat.confirm("Tienes \(moves.count) archivos sueltos en Descargas. ¿Los ordeno en carpetas por tipo? (Se puede deshacer.)",
                      cancel: "Ok, la dejo como está.") { [weak self] in
@@ -536,7 +537,7 @@ extension ChatWindow {
     /// Pregunta sí o no; la respuesta la atiende send() antes que cualquier otro pedido
     func confirm(_ question: String, cancel: String, _ yes: @escaping () -> Void) {
         pendingConfirm = (yes, cancel)
-        append("Mini Claude", question + "\nResponde \"sí\" o \"no\".", orange)
+        append("Clad", question + "\nResponde \"sí\" o \"no\".", orange)
         pet.say("?", 2)
     }
 
@@ -544,13 +545,13 @@ extension ChatWindow {
     func review(_ text: String, cut: Bool) {
         let local = TextReview.local(text)
         let localText = local.isEmpty ? "El corrector de macOS no ve errores ✨" : "El corrector de macOS encontró:\n" + local.joined(separator: "\n")
-        guard aiEnabled else { append("Mini Claude", localText, orange); return }
+        guard aiEnabled else { append("Clad", localText, orange); return }
         input.isEnabled = false; pet.thinking = true
-        append("Mini Claude", "Lo reviso…" + (cut ? " (solo los primeros \(TextReview.maxChars) caracteres)" : ""), orange)
+        append("Clad", "Lo reviso…" + (cut ? " (solo los primeros \(TextReview.maxChars) caracteres)" : ""), orange)
         Claude.run(TextReview.prompt(text), system: TextReview.system) { r in
             self.pet.thinking = false; self.input.isEnabled = true; self.panel.makeFirstResponder(self.input)
             guard case .success(let out) = r else {
-                if case .failure(let e) = r { self.append("Mini Claude", "(No pude hablar con Claude: \(e.message))\n" + localText, orange) }
+                if case .failure(let e) = r { self.append("Clad", "(No pude hablar con Claude: \(e.message))\n" + localText, orange) }
                 return
             }
             let parts = out.components(separatedBy: "\n---")
@@ -560,7 +561,7 @@ extension ChatWindow {
             self.append("Claude", fixed + (notes.isEmpty ? "" : "\n\n" + notes), orange)
             self.confirm("¿Lo copio al portapapeles para que lo pegues?", cancel: "Ok, queda solo aquí en el chat.") {
                 Writing.copy(fixed)
-                self.append("Mini Claude", "Listo, pégalo con ⌘V 📋", orange)
+                self.append("Clad", "Listo, pégalo con ⌘V 📋", orange)
                 self.pet.say("📋", 1.2)
             }
         }

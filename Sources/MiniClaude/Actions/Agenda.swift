@@ -310,7 +310,7 @@ enum Agenda {
     /// Crea los eventos en tu calendario por defecto. Devuelve los creados (para la pila de deshacer).
     static func save(_ events: [NewEvent]) -> (saved: [Saved], failed: Int, state: String) {
         guard hasAccess() else {
-            return ([], events.count, "No tengo permiso para el Calendario (Ajustes del Sistema → Privacidad y seguridad → Calendarios → Mini Claude → Acceso total).")
+            return ([], events.count, "No tengo permiso para el Calendario (Ajustes del Sistema → Privacidad y seguridad → Calendarios → Clad → Acceso total).")
         }
         guard let calendar = store.defaultCalendarForNewEvents, calendar.allowsContentModifications else {
             return ([], events.count, "No encontré un calendario donde pueda escribir.")
@@ -320,7 +320,7 @@ enum Agenda {
             let ev = EKEvent(eventStore: store)
             ev.title = e.title; ev.startDate = e.start; ev.endDate = e.end; ev.isAllDay = e.allDay
             ev.calendar = calendar
-            ev.notes = "Agregado por Mini Claude"
+            ev.notes = "Agregado por Clad"
             do { try store.save(ev, span: .thisEvent, commit: false); saved.append(Saved(id: ev.eventIdentifier, title: e.title, start: e.start)) }
             catch { failed += 1 }
         }
@@ -396,14 +396,14 @@ extension ChatWindow {
             msg += plan.kind == .quickAdd
                 ? "No entendí qué día. Prueba así:  agrega al calendario: dentista el jueves a las 4"
                 : "No encontré qué organizar ni huecos donde ponerlo. Puedes decirme qué quieres hacer, así:\norganiza mi semana: estudiar 3 horas, gimnasio 2 veces, terminar el informe"
-            append("Mini Claude", msg, orange); return
+            append("Clad", msg, orange); return
         }
         let head = plan.kind == .quickAdd ? "Agrego esto a tu calendario «\(Agenda.calendarName)»:"
                                           : "Te propongo estos bloques en los huecos libres de tu semana (calendario «\(Agenda.calendarName)»):"
         msg += head + "\n" + plan.events.map { "• " + Agenda.line($0) }.joined(separator: "\n")
         msg += "\nNo cambio ni borro tus eventos. Se puede deshacer.\n¿Los agrego? Responde \"sí\" o \"no\"."
         pendingAgenda = plan
-        append("Mini Claude", msg, orange)
+        append("Clad", msg, orange)
         pet.say("📅?", 2)
     }
 
@@ -422,13 +422,13 @@ extension ChatWindow {
 
     func proposeWeek(_ wishes: String) {
         input.isEnabled = false; pet.thinking = true
-        append("Mini Claude", "Miro tu calendario y tus recordatorios de los próximos 7 días…", orange)
+        append("Clad", "Miro tu calendario y tus recordatorios de los próximos 7 días…", orange)
         DispatchQueue.global(qos: .userInitiated).async {
             let c = DaySummary.readCalendar(days: 7)
             let slots = Agenda.freeSlots(events: c.events)
             DispatchQueue.main.async {
                 func done() { self.pet.thinking = false; self.input.isEnabled = true; self.panel.makeFirstResponder(self.input) }
-                if !c.state.isEmpty && c.events.isEmpty && c.reminders.isEmpty { done(); self.append("Mini Claude", c.state, orange); return }
+                if !c.state.isEmpty && c.events.isEmpty && c.reminders.isEmpty { done(); self.append("Clad", c.state, orange); return }
                 Claude.run(Agenda.weekPrompt(slots: slots, events: c.events, reminders: c.reminders, wishes: wishes), system: Agenda.weekSystem) { r in
                     done()
                     if case .success(let out) = r, let blocks = Agenda.parseEvents(out, key: "bloques") {
@@ -476,13 +476,13 @@ extension Pet {
         let s = "agrega al calendario: "
         chat.input.stringValue = s
         chat.input.currentEditor()?.selectedRange = NSRange(location: (s as NSString).length, length: 0)
-        chat.append("Mini Claude", "Escribe qué y cuándo, por ejemplo: dentista el jueves a las 4, o almuerzo con Ana mañana 13:30 por 2 horas.", orange)
+        chat.append("Clad", "Escribe qué y cuándo, por ejemplo: dentista el jueves a las 4, o almuerzo con Ana mañana 13:30 por 2 horas.", orange)
     }
 
     func weekFromMenu() {
         openChat()
         chat.append("Tú", "📅 Organizar la semana", .secondaryLabelColor)
-        chat.append("Mini Claude", "Uso tus recordatorios pendientes. Si quieres sumar cosas, escríbeme después: organiza mi semana: estudiar 3 horas, gimnasio 2 veces…", orange)
+        chat.append("Clad", "Uso tus recordatorios pendientes. Si quieres sumar cosas, escríbeme después: organiza mi semana: estudiar 3 horas, gimnasio 2 veces…", orange)
         chat.proposeWeek("")
     }
 

@@ -111,7 +111,7 @@ enum Offload {
     static func destination(_ i: Item, card: URL) -> URL {
         let root = roots.first { $0.name == i.root }!.url.standardizedFileURL.path
         let rel = String(i.url.standardizedFileURL.path.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        var dest = card.appendingPathComponent("Mini Claude").appendingPathComponent(i.root).appendingPathComponent(rel)
+        var dest = card.appendingPathComponent("Clad").appendingPathComponent(i.root).appendingPathComponent(rel)
         let fm = FileManager.default
         if fm.fileExists(atPath: dest.path) {
             let base = dest.deletingPathExtension().lastPathComponent, ext = dest.pathExtension, dir = dest.deletingLastPathComponent()

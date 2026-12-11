@@ -179,7 +179,7 @@ enum Music {
 
     // MARK: Comentario de DJ (solo título y artista)
 
-    static let djSystem = "Eres Mini Claude haciendo de DJ. Respondes con UNA frase corta (máximo 10 palabras), divertida, en español, sin comillas ni emojis."
+    static let djSystem = "Eres Clad haciendo de DJ. Respondes con UNA frase corta (máximo 10 palabras), divertida, en español, sin comillas ni emojis."
     static func djPrompt(_ t: Track) -> String { "Comenta la canción que empieza a sonar: \"\(t.name)\" de \(t.artist). No inventes datos que no sepas." }
 
     // MARK: Pedido por chat

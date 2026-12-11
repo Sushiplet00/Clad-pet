@@ -104,7 +104,7 @@ enum MailOrganize {
     static func read(days: Int) -> Inbox {
         switch DaySummary.jxa(listScript, [String(days), String(maxMessages)]) {
         case .failure(.notAllowed):
-            return Inbox(state: "No tengo permiso para usar Mail (Ajustes del Sistema → Privacidad y seguridad → Automatización → Mini Claude → Mail).")
+            return Inbox(state: "No tengo permiso para usar Mail (Ajustes del Sistema → Privacidad y seguridad → Automatización → Clad → Mail).")
         case .failure(let e): return Inbox(state: e.message.replacingOccurrences(of: "Notas", with: "Mail"))
         case .success(let d):
             guard let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return Inbox(state: "Mail respondió algo que no entendí.") }

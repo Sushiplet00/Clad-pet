@@ -24,8 +24,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key>            <string>local.miniclaude</string>
-  <key>CFBundleName</key>                  <string>MiniClaude</string>
-  <key>CFBundleDisplayName</key>           <string>Mini Claude</string>
+  <key>CFBundleName</key>                  <string>Clad</string>
+  <key>CFBundleDisplayName</key>           <string>Clad</string>
   <key>CFBundleExecutable</key>            <string>MiniClaude</string>
   <key>CFBundleIconFile</key>              <string>Icon</string>
   <key>CFBundlePackageType</key>           <string>APPL</string>

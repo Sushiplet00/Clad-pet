@@ -195,7 +195,7 @@ extension Pet {
 
     /// Si el chat está abierto, el resumen aparece ahí
     func report(_ msg: String) {
-        if chat.panel.isVisible { chat.append("Mini Claude", msg, orange) }
+        if chat.panel.isVisible { chat.append("Clad", msg, orange) }
     }
 
     @objc func tidyFromMenu() { startTidy { [weak self] in self?.report($0) } }
@@ -212,7 +212,7 @@ extension Pet {
         } else {
             chat.input.stringValue = "resume "
             chat.input.currentEditor()?.selectedRange = NSRange(location: 7, length: 0)
-            chat.append("Mini Claude", "Pega el link de la página (o copia el link antes de elegir la opción) y presiona Enter.", orange)
+            chat.append("Clad", "Pega el link de la página (o copia el link antes de elegir la opción) y presiona Enter.", orange)
         }
     }
 
@@ -236,7 +236,7 @@ extension Pet {
         chat.proposeOrganize(key.hasPrefix("desk") ? Organize.roots[0] : Organize.roots[1], mode: key.hasSuffix("-d") ? .date : .project)
     }
 
-    @objc func organizeUndoFromMenu() { openChat(); chat.append("Mini Claude", chat.undoOrganize(), orange) }
+    @objc func organizeUndoFromMenu() { openChat(); chat.append("Clad", chat.undoOrganize(), orange) }
 
     @objc func unusedFromMenu() { openChat(); chat.proposeUnused() }
 
@@ -289,7 +289,7 @@ extension Pet {
     @objc func cacheFromMenu() { openChat(); chat.proposeCacheClean() }
 
     @objc func offloadFromMenu() { openChat(); chat.proposeOffload("") }
-    @objc func offloadUndoFromMenu() { openChat(); chat.append("Mini Claude", "Voy a buscar tus archivos a la tarjeta 📦", orange)
+    @objc func offloadUndoFromMenu() { openChat(); chat.append("Clad", "Voy a buscar tus archivos a la tarjeta 📦", orange)
         startOffloadUndo { [weak self] in self?.report($0) } }
 
     @objc func openChat() {
