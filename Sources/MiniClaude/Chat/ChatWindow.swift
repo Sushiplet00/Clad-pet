@@ -316,16 +316,19 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 self.pet.say("📋 ¡copiado!", 2)
             }
             switch r {
-            case .success(let out):
-                // Filtro antislop: si la respuesta trae tics nuevos, UNA reescritura que los nombra
+            case .success(let raw):
                 let original = op.needsText ? t : ""
+                // Lo que le habla al usuario ("Aquí tienes…:", "¿Quieres que lo ajuste?") no va al portapapeles
+                let out = Writing.stripMeta(raw, original: original).text
+                // Filtro antislop: si la respuesta trae tics nuevos, UNA reescritura que los nombra
                 let hits = AntiSlop.scan(out, original: original)
                 guard Writing.usesFilter(op), !AntiSlop.passes(hits) else { deliver(out, note: ""); return }
                 Claude.run(AntiSlop.retryPrompt(out, hits: hits), system: Writing.system(for: op), model: model) { r2 in
-                    guard case .success(let fixed) = r2 else {
+                    guard case .success(let fixedRaw) = r2 else {
                         deliver(out, note: "\n(Filtro antislop: no pude pulirlo. Ojo con: " + hits.map(\.name).joined(separator: "; ") + ".)")
                         return
                     }
+                    let fixed = Writing.stripMeta(fixedRaw, original: original).text
                     let left = AntiSlop.scan(fixed, original: original)
                     let score = { (h: [AntiSlop.Hit]) in h.reduce(0) { $0 + ($1.strong ? 2 : 1) } }
                     if score(left) >= score(hits) {

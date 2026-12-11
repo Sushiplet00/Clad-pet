@@ -31,6 +31,38 @@ enum Writing {
     static func system(for op: Op) -> String { op == .fix ? system : system + "\n\n" + AntiSlop.rules }
     static func usesFilter(_ op: Op) -> Bool { op != .fix }
 
+    // MARK: Recortar lo que no es el texto ("Aquí tienes…", "Me falta un dato…", "¿Quieres que lo ajuste?")
+
+    private static let preambles = ["aqui tienes", "aqui esta", "aqui va", "te dejo", "me falta", "me faltan", "estoy listo", "estoy lista",
+        "claro,", "claro!", "¡claro", "por supuesto", "mientras tanto", "con gusto", "a continuacion", "esta es una version",
+        "he redactado", "te propongo", "here is", "here's", "sure,", "of course"]
+    private static let closers = ["¿quieres que", "si quieres que", "si quieres, puedo", "puedo ajustar", "puedo adaptar", "¿te gustaria que",
+        "avisame si quieres que lo", "dime si quieres", "let me know if you'd like", "would you like me to"]
+
+    /// Quita un primer o último párrafo que le habla al usuario en vez de ser parte del texto.
+    /// No toca nada que ya estuviera en el texto original.
+    static func stripMeta(_ out: String, original: String) -> (text: String, removed: Bool) {
+        var paras = out.components(separatedBy: "\n\n")
+        let orig = FileSearch.fold(original)
+        var removed = false
+        func folded(_ p: String) -> String? {
+            let f = FileSearch.fold(p.trimmingCharacters(in: .whitespacesAndNewlines))
+            return f.isEmpty || f.count > 400 || orig.contains(f) ? nil : f
+        }
+        // Primer párrafo: presenta el texto (termina en ":") o dice que falta un dato. "Te dejo el informe adjunto." se queda.
+        if paras.count > 1, let f = folded(paras[0]),
+           preambles.contains(where: { f.hasPrefix($0) }) && (f.hasSuffix(":") || ["me falta", "estoy listo", "estoy lista"].contains { f.hasPrefix($0) }) {
+            paras.removeFirst(); removed = true
+        }
+        // Último párrafo: ofrece cambiar el propio texto. "¿Quieres que lo veamos el lunes?" se queda.
+        let aboutText = ["ajust", "version", "tono", "adapt", "mas formal", "mas corto", "mas largo", "cambie algo", "modifique", "tweak", "adjust"]
+        if paras.count > 1, let f = folded(paras[paras.count - 1]),
+           closers.contains(where: { f.hasPrefix($0) }) && aboutText.contains(where: { f.contains($0) }) {
+            paras.removeLast(); removed = true
+        }
+        return (paras.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines), removed)
+    }
+
     /// Reconoce el pedido. Devuelve la operación y el texto que venía en el mismo mensaje (si lo hay).
     static func parse(_ q: String) -> (op: Op, text: String?)? {
         // El texto puede venir después de ":" o en las líneas siguientes
@@ -81,7 +113,7 @@ enum Writing {
         case .casual: task = "Reescríbelo con un tono más cercano y natural, en el mismo idioma, sin agregar información."
         case .shorter: task = "Hazlo más corto y directo, en el mismo idioma, conservando lo importante."
         case .draft(let ask):
-            return "Redacta el texto que te pido, listo para enviar, en el idioma del pedido. Si falta un dato (nombre, fecha), deja un espacio como [nombre].\n\nPedido: \(ask)"
+            return "Redacta el texto que te pido, listo para enviar, en el idioma del pedido. Si falta un dato (nombre, fecha, de qué se trata), NO preguntes ni lo comentes: deja un espacio entre corchetes como [nombre] y escribe el texto completo igual. Tu respuesta empieza con la primera palabra del texto y termina con la última.\n\nPedido: \(ask)"
         }
         return "\(task)\n\n<<<\n\(text)\n>>>"
     }

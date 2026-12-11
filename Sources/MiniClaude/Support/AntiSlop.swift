@@ -29,6 +29,8 @@ enum AntiSlop {
     - Negritas, etiquetas en negrita, emoji como viñetas y exceso de ¡!. ¡Ups! en errores.
     - "Espero que este correo te encuentre bien" y aperturas de relleno parecidas.
     Usa un solo registro (tú o usted) en todo el texto, el mismo del original o del pedido.
+    Si el texto es en español, escríbelo en español de Chile: tú (salvo que el original o el pedido usen usted), pretérito simple (lo hicimos, no lo hemos hecho), \
+    nunca vosotros ni palabras de España (vale, ordenador, móvil, coger). Sin voseo.
     """
 
     // (nombre, fuerte, patrones sobre el texto en minúsculas y sin tildes)
