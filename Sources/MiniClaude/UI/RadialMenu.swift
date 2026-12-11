@@ -191,6 +191,24 @@ enum RadialIcons {
         "#....#....#",
         "#.........#",
         "###########"]
+    static let calendar = [
+        "###########",
+        "#.#.....#.#",
+        "###########",
+        "#.........#",
+        "#.o.#.#.#.#",
+        "#.........#",
+        "#.#.#.#.#.#",
+        "###########"]
+    static let calendarAdd = [
+        "###########",
+        "#.#.....#.#",
+        "###########",
+        "#....o....#",
+        "#....o....#",
+        "#..ooooo..#",
+        "#....o....#",
+        "###########"]
     static let headphones = [
         "..#######..",
         ".#.......#.",
@@ -342,11 +360,19 @@ final class RadialMenu: NSView {
         var dayItems = [
             RadialItem(label: "Resumen del día", icon: RadialIcons.sun, note: "Calendario, recordatorios, correo y notas", action: { p.summaryFromMenu(days: 1) }),
             RadialItem(label: "Resumen de la semana", text: "7 d", action: { p.summaryFromMenu(days: 7) }),
+            RadialItem(label: "Organizar la semana", icon: RadialIcons.calendar, enabled: !busy,
+                       note: busyNote ?? "Bloques en tus huecos libres; te muestro el plan antes", action: { p.weekFromMenu() }),
+            RadialItem(label: "Añadir al calendario", icon: RadialIcons.calendarAdd,
+                       note: "\"dentista el jueves a las 4\"", action: { p.quickAddFromMenu() }),
             RadialItem(label: "Organizar correos", icon: RadialIcons.mail, enabled: !busy,
                        note: busyNote ?? "Te muestro el plan antes de mover nada", action: { p.mailFromMenu() })]
         if MailOrganize.canUndo {
             dayItems.append(RadialItem(label: "Deshacer orden de correos", icon: RadialIcons.undo, enabled: !busy, note: busyNote,
                                        action: { p.mailUndoFromMenu() }))
+        }
+        if Agenda.canUndo {
+            dayItems.append(RadialItem(label: "Deshacer calendario", icon: RadialIcons.undo, enabled: !busy,
+                                       note: busyNote ?? "Quita la última tanda de eventos que agregué", action: { p.agendaUndoFromMenu() }))
         }
         let day = RadialItem(label: "Mi día", icon: RadialIcons.sun, children: dayItems)
 

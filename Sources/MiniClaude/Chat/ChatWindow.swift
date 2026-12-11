@@ -14,6 +14,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var pendingCache: [CacheClean.Entry]?
     var pendingOrganize: Organize.Plan?
     var pendingMail: MailOrganize.Plan?
+    var pendingAgenda: Agenda.Plan?
     var retried = false
 
     let systemPrompt = """
@@ -154,6 +155,30 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 append("Mini Claude", "Ok, no muevo nada.", orange); return
             }
         }
+
+        // Respuesta a "¿los agrego al calendario?"
+        if let plan = pendingAgenda {
+            pendingAgenda = nil
+            let yes = ["si", "dale", "ok", "okay", "ya", "hazlo", "agregalos", "agregalo", "yes", "claro", "va", "listo"]
+            let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
+            if words.contains(where: { yes.contains($0) }) && !words.contains("no") {
+                append("Mini Claude", "¡Voy! Lo anoto en tu calendario 📅", orange)
+                pet.startAgendaSave(plan) { [weak self] in self?.append("Mini Claude", $0, orange) }
+                return
+            }
+            if words.contains("no") || words.contains("cancela") || words.contains("nada") {
+                append("Mini Claude", "Ok, no agrego nada al calendario.", orange); return
+            }
+        }
+
+        // Calendario: añadir rápido, organizar la semana y deshacer (antes del resumen: "organiza mi semana" no es un resumen)
+        if Agenda.isUndoRequest(q) {
+            append("Mini Claude", "Quito los eventos que agregué 📅", orange)
+            pet.startAgendaUndo { [weak self] in self?.append("Mini Claude", $0, orange) }
+            return
+        }
+        if let wishes = Agenda.weekRequest(q) { proposeWeek(wishes); return }
+        if let text = Agenda.quickRequest(q) { proposeQuickAdd(text); return }
 
         // Redactar, corregir o cambiar el tono (lo copiado o lo que venga después de ":")
         if let w = Writing.parse(q) { runWriting(w.op, inline: w.text); return }
