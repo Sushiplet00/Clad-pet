@@ -94,11 +94,24 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         closeButton.onClick = { [weak self] in self?.panel.close() }
         balloon.cloudText = { [weak self] in self?.lastAsked ?? "" }
         updateTitle()
+        applyTheme()
+    }
+
+    /// Estilo pixel o Apple (Ajustes → Apariencia → Estilo). Con vidrio, las piezas pasan adentro del vidrio.
+    func applyTheme() {
+        if balloon.applyTheme() {
+            let pieces: [NSView] = [scroll, input, sendButton, modelLabel, closeButton] + actionButtons.map { $0 as NSView }
+            pieces.forEach { balloon.host.addSubview($0) }
+        }
+        ([sendButton, closeButton] + actionButtons).forEach { $0.needsDisplay = true }
+        textView.needsDisplay = true                       // tu ficha cambia de color con el estilo
+        if panel.isVisible { relayout() }
     }
 
     /// Lo abre sobre la cabeza de Clad (el punto que se pasa se ignora: el globo siempre sale de él)
     func show(near p: CGPoint) {
         updateTitle()
+        applyTheme()
         relayout()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
@@ -112,7 +125,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         guard panel.isVisible else { watch?.invalidate(); watch = nil; return }
         let thinking = pet.thinking && !input.isEnabled
         if thinking != thinkingShown { thinkingShown = thinking; relayout() }
-        if thinking { balloon.needsDisplay = true }
+        if thinking { balloon.refresh() }
     }
 
     /// Punta de la cola: justo sobre la cabeza de Clad
@@ -183,7 +196,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if y + h > screen.maxY { y = screen.maxY - h }
         balloon.tailX = a.x - x.rounded()
         panel.setFrame(NSRect(x: x.rounded(), y: y.rounded(), width: w, height: h), display: true)
-        balloon.needsDisplay = true
+        balloon.refresh()
     }
 
     /// Clad se movió (lo arrastraste): el globo lo sigue. Solo se corre; no vuelve a medir ni toca el scroll.
@@ -197,7 +210,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if y + h > screen.maxY { y = screen.maxY - h }
         balloon.tailX = a.x - x
         panel.setFrameOrigin(NSPoint(x: x, y: y.rounded()))
-        balloon.needsDisplay = true
+        balloon.refresh()
     }
 
     /// Botones de la ficha: "No" y el verbo de lo que hará. Escribir sí o no sigue sirviendo.
@@ -206,7 +219,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         actionButtons = list.map { a in
             let btn = PixelButton(title: a.title, style: a.primary ? .primary : .normal)
             btn.onClick = a.run
-            balloon.addSubview(btn)
+            balloon.host.addSubview(btn)
             return btn
         }
         if panel.isVisible { relayout() }

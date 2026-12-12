@@ -322,6 +322,7 @@ final class RadialMenu: NSView {
     var anim: Timer?
     var lastDirty = NSRect.zero
     var previousApp: NSRunningApplication?  // a quién devolverle el foco al cerrar
+    var glass: GlassBubbles?                // solo con el estilo Apple y mientras el menú está abierto
     let mainR: CGFloat = 23, subR: CGFloat = 20
     /// Cuánto tarda en salir cada burbuja (nada con "Reducir movimiento")
     var popTime: Double { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.001 : 0.22 }
@@ -514,7 +515,8 @@ final class RadialMenu: NSView {
                        note: !aiEnabled ? "La IA está apagada" : (AI.isClaude ? "Ahora: " + ModelPrefs.title : "Solo con Claude Code"),
                        children: modelRow),
             RadialItem(label: "Apariencia", icon: PetLook.miniIcon,
-                       note: PetLook.palette.name + " · " + (PetLook.sizes.first { $0.id == PetLook.sizeID }?.label ?? "Normal").lowercased(),
+                       note: PetLook.palette.name + " · " + (PetLook.sizes.first { $0.id == PetLook.sizeID }?.label ?? "Normal").lowercased()
+                           + " · estilo " + (UITheme.isGlass ? "Apple" : "pixel"),
                        children: [
                 RadialItem(label: "Color", icon: PetLook.miniIcon, note: PetLook.palette.name,
                            children: PetLook.palettes.map { c in
@@ -531,6 +533,15 @@ final class RadialMenu: NSView {
                         PetLook.sizeID = s.id; p.applySize(); p.say("¡" + s.label.lowercased() + "!", 1.2)
                     })
                 }),
+                RadialItem(label: "Estilo del menú y el chat", text: UITheme.isGlass ? "Apple" : "Pixel",
+                           note: "Clad y sus globos chicos son pixel en los dos",
+                           children: [
+                    RadialItem(label: "Pixel", text: "Pixel", note: "Bordes de pixel, como Clad",
+                               on: !UITheme.isGlass, action: { p.setTheme(.pixel) }),
+                    RadialItem(label: "Apple", text: "Apple", enabled: UITheme.glassAvailable,
+                               note: UITheme.glassAvailable ? "El vidrio de macOS (Liquid Glass)" : "Necesita macOS 26 o más nuevo",
+                               on: UITheme.isGlass, action: { p.setTheme(.glass) })
+                ]),
                 RadialItem(label: "Reacciona al puntero", text: "↖︎",
                            note: "Desde qué distancia te sigue · " + (PetLook.reaches.first { $0.id == PetLook.reachID }?.label ?? "Normal"),
                            children: PetLook.reaches.map { r in
@@ -587,6 +598,8 @@ final class RadialMenu: NSView {
         petHub = CGPoint(x: c.x, y: c.y + 7 * U)
         path = []; hover = nil; hoverPet = false; wiggle = nil
         levels = [layoutMain(buildItems())]
+        glass?.remove(); glass = nil
+        if UITheme.isGlass { glass = GlassBubbles(menu: self) }
         pet.menuOpen = true                                     // se queda quieto mientras eliges
         pet.lastInteraction = CACurrentMediaTime()
         lastDirty = bounds
@@ -605,6 +618,7 @@ final class RadialMenu: NSView {
         guard panel.isVisible else { return }
         anim?.invalidate(); anim = nil
         panel.orderOut(nil)
+        glass?.remove(); glass = nil                            // el vidrio no queda vivo con el menú cerrado
         pet.menuOpen = false
         levels = []; path = []; hover = nil; hoverPet = false
         let prev = previousApp; previousApp = nil
@@ -750,6 +764,8 @@ final class RadialMenu: NSView {
     func redraw(_ old: NSRect) {
         let now = contentRect()
         setNeedsDisplay(old.union(now))
+        glass?.sync()
+        glass?.overlay.setNeedsDisplay(old.union(now))
         lastDirty = now
     }
 
@@ -758,6 +774,32 @@ final class RadialMenu: NSView {
     func easeOutBack(_ t: CGFloat) -> CGFloat {
         let c1: CGFloat = 1.70158, c3 = c1 + 1
         return 1 + c3 * pow(t - 1, 3) + c1 * pow(t - 1, 2)
+    }
+
+    /// Dónde está cada burbuja en este instante (con la animación de salida, el temblor y el hover)
+    struct Placed { let l: Int; let i: Int; let pos: CGPoint; let scale: CGFloat; let alpha: CGFloat; let gapFrom: CGFloat }
+
+    func placements(_ now: CFTimeInterval) -> [Placed] {
+        var out: [Placed] = []
+        let shifted = hypot(hub.x - petHub.x, hub.y - petHub.y) > 4
+        for (l, lv) in levels.enumerated() {
+            for (i, n) in lv.enumerated() {
+                let p = progress(n, now)
+                guard p > 0 else { continue }
+                let e = 1 - pow(1 - p, 3)
+                var pos = CGPoint(x: n.from.x + (n.pos.x - n.from.x) * e, y: n.from.y + (n.pos.y - n.from.y) * e)
+                if let w = wiggle, w.level == l, w.index == i, w.until > now {
+                    pos.x += CGFloat(sin((w.until - now) * 70)) * 3
+                }
+                var alpha = min(1, p * 2)
+                if l < path.count && i != path[l] { alpha *= 0.45 }      // las hermanas de la abierta se apagan
+                let gapFrom: CGFloat = l == 0 ? (shifted ? 4 : 26) : levels[l - 1][path[l - 1]].r + 3
+                let hovered = hover.map { $0.level == l && $0.index == i } ?? false
+                out.append(Placed(l: l, i: i, pos: pos, scale: easeOutBack(p) * (hovered && n.item.enabled ? 1.1 : 1),
+                                  alpha: alpha, gapFrom: gapFrom))
+            }
+        }
+        return out
     }
 
     override func draw(_ dirty: NSRect) {
@@ -770,42 +812,35 @@ final class RadialMenu: NSView {
         // Si el arco se tuvo que correr, un camino de puntos lo une con Mini Claude
         if hypot(hub.x - petHub.x, hub.y - petHub.y) > 4 {
             dots(from: petHub, to: hub, startGap: 26, endGap: 0)
-            orange.setFill()
+            dotColor.setFill()
             NSBezierPath(ovalIn: NSRect(x: hub.x - 3, y: hub.y - 3, width: 6, height: 6)).fill()
         }
-        var drawn: [(l: Int, i: Int, pos: CGPoint, scale: CGFloat, alpha: CGFloat)] = []
-        for (l, lv) in levels.enumerated() {
-            for (i, n) in lv.enumerated() {
-                let p = progress(n, now)
-                guard p > 0 else { continue }
-                let e = 1 - pow(1 - p, 3)
-                var pos = CGPoint(x: n.from.x + (n.pos.x - n.from.x) * e, y: n.from.y + (n.pos.y - n.from.y) * e)
-                if let w = wiggle, w.level == l, w.index == i, w.until > now {
-                    pos.x += CGFloat(sin((w.until - now) * 70)) * 3
-                }
-                var alpha = min(1, p * 2)
-                if l < path.count && i != path[l] { alpha *= 0.45 }      // las hermanas de la abierta se apagan
-                let gapFrom: CGFloat = l == 0 ? (hypot(hub.x - petHub.x, hub.y - petHub.y) > 4 ? 4 : 26) : levels[l - 1][path[l - 1]].r + 3
-                dots(from: n.from, to: pos, startGap: gapFrom, endGap: n.r + 3, alpha: alpha * (n.item.enabled ? 1 : 0.6))
-                let hovered = hover.map { $0.level == l && $0.index == i } ?? false
-                drawn.append((l, i, pos, easeOutBack(p) * (hovered && n.item.enabled ? 1.1 : 1), alpha))
-            }
+        let drawn = placements(now)
+        for d in drawn {
+            let n = levels[d.l][d.i]
+            dots(from: n.from, to: d.pos, startGap: d.gapFrom, endGap: n.r + 3, alpha: d.alpha * (n.item.enabled ? 1 : 0.6))
         }
+        // Estilo Apple: las burbujas son vidrios (GlassBubbles) y la etiqueta va encima de ellos (labelOverlay)
+        guard glass == nil else { return }
         for d in drawn { bubble(levels[d.l][d.i], at: d.pos, scale: d.scale, alpha: d.alpha, selected: d.l < path.count && path[d.l] == d.i) }
 
         if let l = currentLabel() { drawLabel(l) }
     }
+
+    var dotColor: NSColor { glass == nil ? orange : UITheme.accent }
 
     /// Camino de puntos naranjos (se ve sobre fondos claros y oscuros)
     func dots(from a: CGPoint, to b: CGPoint, startGap: CGFloat, endGap: CGFloat, alpha: CGFloat = 1) {
         let d = hypot(b.x - a.x, b.y - a.y)
         guard d > startGap + endGap + 4 else { return }
         let ux = (b.x - a.x) / d, uy = (b.y - a.y) / d
-        orange.withAlphaComponent(alpha * 0.9).setFill()
+        let round = glass != nil
+        dotColor.withAlphaComponent(alpha * (round ? 0.6 : 0.9)).setFill()
         var s = startGap + 3
         while s < d - endGap - 2 {
             let x = (a.x + ux * s).rounded(), y = (a.y + uy * s).rounded()
-            NSRect(x: x - 1.5, y: y - 1.5, width: 3, height: 3).fill()        // puntos cuadrados, como pixeles
+            if round { NSBezierPath(ovalIn: NSRect(x: x - 1.5, y: y - 1.5, width: 3, height: 3)).fill() }
+            else { NSRect(x: x - 1.5, y: y - 1.5, width: 3, height: 3).fill() }      // puntos cuadrados, como pixeles
             s += 8
         }
     }
@@ -829,23 +864,30 @@ final class RadialMenu: NSView {
         (selected ? ink : NSColor.white).setFill()
         NSBezierPath(ovalIn: NSRect(x: -r, y: -r, width: 2 * r, height: 2 * r)).fill()
         ctx.restoreGraphicsState()
-        let fg = selected ? NSColor.white : ink
-        if let text = n.item.text {
+        RadialMenu.drawFace(n.item, r: r, fg: selected ? NSColor.white : ink, mark: orange, selected: selected)
+        ctx.restoreGraphicsState()
+    }
+
+    /// Lo de adentro de una burbuja, centrado en (0, 0): ícono pixel o texto, el punto de "elegido" y los tres pixeles
+    /// de "tiene más adentro". Lo usan el estilo pixel (dibujado aquí) y el Apple (dibujado sobre el vidrio).
+    static func drawFace(_ item: RadialItem, r: CGFloat, fg: NSColor, mark: NSColor, selected: Bool) {
+        guard let ctx = NSGraphicsContext.current else { return }
+        if let text = item.text {
             let font = NSFont.systemFont(ofSize: text.count > 4 ? 9 : 10, weight: .bold)
             let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fg]
             let s = (text as NSString).size(withAttributes: attrs)
             (text as NSString).draw(at: NSPoint(x: -s.width / 2, y: -s.height / 2), withAttributes: attrs)
         } else {
             ctx.shouldAntialias = false
-            let rows = n.item.icon, cell: CGFloat = 2
+            let rows = item.icon, cell: CGFloat = 2
             let w = CGFloat(rows.map(\.count).max() ?? 0), h = CGFloat(rows.count)
             let ox = (-w * cell / 2).rounded(), oy = (h * cell / 2).rounded()
             for (j, row) in rows.enumerated() {
                 for (k, ch) in row.enumerated() {
                     switch ch {
                     case "#": fg.setFill()
-                    case "o": (n.item.tint ?? orange).setFill()
-                    case "e": (n.item.eyes ?? fg).setFill()
+                    case "o": (item.tint ?? orange).setFill()
+                    case "e": (item.eyes ?? fg).setFill()
                     default: continue
                     }
                     NSRect(x: ox + CGFloat(k) * cell, y: oy - CGFloat(j + 1) * cell, width: cell, height: cell).fill()
@@ -853,15 +895,14 @@ final class RadialMenu: NSView {
             }
             ctx.shouldAntialias = true
         }
-        if n.item.on {                                   // encendido / elegido
-            orange.setFill()
+        if item.on {                                     // encendido / elegido
+            mark.setFill()
             NSBezierPath(ovalIn: NSRect(x: r * 0.55, y: r * 0.55, width: 8, height: 8)).fill()
         }
-        if !n.item.children.isEmpty && !selected {        // tiene más adentro: tres pixeles abajo
+        if !item.children.isEmpty && !selected {          // tiene más adentro: tres pixeles abajo
             fg.withAlphaComponent(0.5).setFill()
             for k in 0..<3 { NSRect(x: -5 + CGFloat(k) * 4, y: -r + 4, width: 2, height: 2).fill() }
         }
-        ctx.restoreGraphicsState()
     }
 
     /// Etiqueta ya ubicada: el nombre de la burbuja y una segunda línea con el detalle
