@@ -465,7 +465,8 @@ final class RadialMenu: NSView {
             RadialItem(label: "Pon algo para…", icon: RadialIcons.music, children: moods),
             RadialItem(label: p.djMode ? "Salir del modo DJ" : "Modo DJ", icon: RadialIcons.headphones,
                        note: p.djMode ? nil : "Pone la \(Music.stationName)", on: p.djMode, action: { p.djFromMenu() }),
-            RadialItem(label: "App por defecto", icon: RadialIcons.gear, note: "Ahora: \(Music.preferred.label)", children: apps)])
+            RadialItem(label: "App por defecto", icon: RadialIcons.gear, note: "Ahora: \(Music.preferred.label)", children: apps)]
+            + Radio.shared.menuItems(p))   // RADIO: prueba de Claude FM (Actions/Radio.swift)
 
         // Ajustes (dormir/despertar está en la pill de la barra de arriba)
         let isApp = Bundle.main.bundleURL.pathExtension == "app"
