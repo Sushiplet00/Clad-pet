@@ -15,7 +15,7 @@ enum Offload {
     static let presets: [Int64] = [100, 250, 500, 1_000, 2_000, 4_000].map { $0 * 1_000_000 }
     static let home = FileManager.default.homeDirectoryForCurrentUser
     static var rootsOverride: [(name: String, url: URL)]?      // solo para pruebas
-    /// Dónde busca pesados: a propósito más amplio que las carpetas vigiladas (Chris la usa para sacar rápido del Mac
+    /// Dónde busca pesados: a propósito más amplio que las carpetas vigiladas (el usuario la usa para sacar rápido del Mac
     /// lo que no necesita). Buscar no hace daño; lo estrecho es borrar el original: siempre con plan, "sí",
     /// copia verificada byte por byte y fila en "Lo último que hice". Suma las vigiladas que no estén ya dentro.
     static var roots: [(name: String, url: URL)] {

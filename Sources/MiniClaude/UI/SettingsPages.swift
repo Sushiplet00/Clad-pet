@@ -3,7 +3,7 @@ import ServiceManagement
 
 // MARK: - Las secciones de configuración de la ventana de Ajustes (SettingsWindow, en Support/Privacy.swift)
 //
-// Regla de Chris (2026-12-12): radial para acciones de uno o dos clics, ventana para configurar. Todo lo que antes
+// Regla del proyecto (2026-12-12): radial para acciones de uno o dos clics, ventana para configurar. Todo lo que antes
 // eran interruptores y opciones del radial (IA, modelo, apariencia, tamaño de la SD, app de música, abrir al iniciar
 // sesión, travesuras, ciudad del clima) vive aquí. Cada control guarda al tiro (como los Ajustes del Sistema): no hay
 // botón Guardar.
@@ -144,6 +144,11 @@ extension SettingsWindow {
               + "tu Descubrimiento semanal o un Daily Mix como tuyos, y playlists de otros géneros como distintas."
             : "Suena en Música, sin abrirte la ventana, con tu cuenta de Apple Music. Las radios en vivo de Apple no salen de tu biblioteca.",
             small: true))
+        if !spotify {
+            v.append(para("¿Tienes una estación personal en Apple Music (la que se llama «Estación de» y tu nombre, y aprende de lo que escuchas)? "
+                + "Ábrela en Música, toca ⋯ → Compartir → Copiar enlace y agrégala abajo como tuya. Así la radio la usa cuando pides algo parecido a lo tuyo.",
+                small: true))
+        }
         if srcs.isEmpty { v.append(para("Todavía no hay nada que poner: agrega un enlace.", small: true)) }
         for src in srcs {
             let custom = MusicRadio.added.contains(src)

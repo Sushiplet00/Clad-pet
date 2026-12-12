@@ -151,7 +151,7 @@ struct NudgeBudget {
     }
 }
 
-/// Leer lo que escribes con Accesibilidad. Decisión de Chris: solo en estas apps, y nada de lo leído se guarda.
+/// Leer lo que escribes con Accesibilidad. Decisión de diseño: solo en estas apps, y nada de lo leído se guarda.
 /// Solo funciona dentro de la .app: si se corre el binario suelto desde la Terminal, el permiso
 /// quedaría asignado a la Terminal entera, así que en ese caso ni lo intenta.
 enum WritingField {

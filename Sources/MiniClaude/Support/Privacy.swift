@@ -2,7 +2,7 @@ import Cocoa
 import UniformTypeIdentifiers
 
 // MARK: - Privacidad y memoria: qué guarda Clad en este Mac, qué sale de él y a quién
-// Regla de Chris: lo que Clad lee, observa o escucha no se guarda. Lo único guardado es lo que tú declaras
+// Regla del proyecto: lo que Clad lee, observa o escucha no se guarda. Lo único guardado es lo que tú declaras
 // (Sobre ti, reglas.txt) y los registros para deshacer. Esta ventana lo muestra todo y deja verlo y borrarlo.
 
 enum Privacy {
@@ -92,7 +92,7 @@ enum Privacy {
     }
 }
 
-// MARK: - Ventana de Ajustes con barra lateral (regla de Chris: la configuración va en ventana, no en el radial)
+// MARK: - Ventana de Ajustes con barra lateral (regla del proyecto: la configuración va en ventana, no en el radial)
 // Por ahora tiene una sección. Las demás (IA, Modelo, Apariencia, Sobre ti…) se mudan aquí después.
 
 final class SettingsButton: NSButton {
@@ -136,7 +136,7 @@ final class SettingsDropRow: NSStackView {
 final class SettingsWindow: NSObject, NSWindowDelegate {
     static let shared = SettingsWindow()
 
-    /// La configuración vive acá, no en el radial (regla de Chris: radial para acciones, ventana para ajustes)
+    /// La configuración vive acá, no en el radial (regla del proyecto: radial para acciones, ventana para ajustes)
     enum Section: String, CaseIterable {
         case general = "General"
         case appearance = "Apariencia"
