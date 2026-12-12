@@ -4,11 +4,10 @@ extension Pet {
     // MARK: Dibujo (pixel art en una grilla de U puntos; ver Support/Appearance.swift)
     //
     // Sprites según la hoja de Chris (2026-12-11). Grilla de 19 de ancho, el cuerpo centrado en la columna 9:
-    //   cabeza  x 5…13, y 9…11 (dormido, hasta y 10)
-    //   centro  x 4…14, y 5…8      ojos en x 7 y x 11, y 7…8
-    //   abajo   x 5…13, y 3…4
-    //   brazos  izquierdo x 3, y 5…6 · derecho x 15, y 7…8 (uno más arriba que el otro, como en la hoja)
+    //   cuerpo  x 5…13, y 3…11 (dormido, hasta y 10): cabeza y cintura del mismo ancho, ojos en x 7 y x 11, y 7…8
+    //   banda   x 3…15, y 5…6: hombros (x 4 y x 14) y las manos en las puntas, recta, sin escalón (manos.diff, 2026-12-11)
     //   patas   x 7…8 y x 10…11: y 2 en tono oscuro, y 1 del color del cuerpo · sombra x 5…13, y 0
+    //   Las manos van siempre a la misma altura, también al caminar (el paso lo marcan los pies).
     // Sentado se dibuja todo 2 filas más abajo y sin patas. Las coordenadas de los objetos son las de parado.
 
     override func draw(_ dirty: NSRect) {
@@ -68,36 +67,32 @@ extension Pet {
         // patas (sentado no se ven): arriba en tono oscuro, el pie del color del cuerpo; la que se levanta pierde el pie
         if !sitting {
             for (i, x) in [CGFloat(7), 10].enumerated() {
-                px(x, 2, 2, 1, legs)
-                if i != phase { px(x, 1, 2, 1) }
+                if i == phase { px(x, 2, 2, 1) }                   // pie levantado: solo asoma el pie, una fila más arriba
+                else { px(x, 2, 2, 1, legs); px(x, 1, 2, 1) }
             }
         }
 
         // cuerpo
-        px(5, 3, 9, 2)
-        px(4, 5, 11, 4)
-        px(5, 9, 9, headTop - 8)
+        px(5, 3, 9, headTop - 2)
+        px(4, 5, 1, 2); px(14, 5, 1, 2)                   // hombros: solo la altura de la banda
 
         // brazos: las manos van adelante cuando sostiene algo (se dibujan con el objeto)
         if phone || book || laptop || cam || deck || boxing {
-        } else if pose == .parachute {
-            px(3, 9, 1, 2); px(15, 9, 1, 2)                     // agarrado de las cuerdas
-        } else if pose == .climb {
-            let w = CGFloat(Int(t * 6) % 2)
-            px(3, 8 + w, 1, 3); px(15, 9 - w, 1, 3)              // trepa: una mano y la otra
-        } else if catching {
-            let w = CGFloat(Int(t * 6) % 2)
-            px(2, 9 + w, 1, 2); px(16, 10 - w, 1, 2)          // los dos brazos arriba: "¡dámelo!"
+        } else if catching || pose == .parachute || pose == .climb {
+            // "¡dámelo!" (y trepando o colgado del paracaídas): los dos brazos en V, unidos al hombro. Al agitarse
+            // suben juntos y el tramo de adentro crece con la mano para que no se despegue.
+            let w = CGFloat(pose == .parachute ? 0 : Int(t * 6) % 2)
+            px(3, 6, 1, 3 + w); px(2, 8 + w, 1, 2)
+            px(15, 6, 1, 3 + w); px(16, 8 + w, 1, 2)
         } else if cleaning && tool == .trash {
             px(3, 5, 1, 2); px(15, 5, 1, 2)
+        } else if cleaning || sweeping {
+            px(3, 5, 1, 2); px(15, 6, 1, 2)                     // el derecho sube 1 a sostener la escoba o el pincel
+        } else if mood == .happy || mood == .scared || mood == .held {
+            let armY: CGFloat = Int(t * 8) % 2 == 0 ? 6 : 5      // agita los brazos (6 como tope: más arriba se despegan)
+            px(3, armY, 1, 2); px(15, armY, 1, 2)
         } else {
-            var left: CGFloat = 5, right: CGFloat = 7
-            if phase == 0 { right = 8 }                         // al caminar sube el brazo contrario al pie
-            if phase == 1 { left = 6 }
-            if mood == .happy || mood == .scared || mood == .held {
-                let f = CGFloat(Int(t * 8) % 2); left += f; right += f
-            }
-            px(3, left, 1, 2); px(15, right, 1, 2)
+            px(3, 5, 1, 2); px(15, 5, 1, 2)
         }
 
         // ojos
@@ -141,7 +136,7 @@ extension Pet {
         // paracaídas naranjo y blanco con sus cuerdas hasta las manos: cúpula con contorno y gajos de 3
         if pose == .parachute {
             let line = NSColor(white: 0.3, alpha: 0.85), white = NSColor(white: 0.97, alpha: 1)
-            px(3, 11, 1, 5, line); px(15, 11, 1, 5, line); px(9, 12, 1, 4, line)
+            px(2, 10, 1, 6, line); px(16, 10, 1, 6, line); px(9, 12, 1, 4, line)
             let rows: [(CGFloat, CGFloat, CGFloat)] = [(20, 7, 12), (19, 5, 14), (18, 3, 16), (17, 2, 17)]
             px(7, 21, 5, 1, ink)
             for (y, x0, x1) in rows {

@@ -42,9 +42,8 @@ final class SleepPill: NSObject {
             let feet = listening || asleep ? tint.blended(withFraction: 0.25, of: .black) ?? tint : PetLook.legs
             px(4, 1, 2, 1, feet); px(7, 1, 2, 1, feet)                // patas
             px(4, 0, 2, 1, skin); px(7, 0, 2, 1, skin)
-            px(2, 2, 9, 2, skin); px(1, 4, 11, 4, skin)                // cuerpo
-            px(2, 8, 9, asleep ? 2 : 3, skin)                         // cabeza
-            px(0, 4, 1, 2, skin); px(12, 6, 1, 2, skin)               // brazos
+            px(2, 2, 9, asleep ? 8 : 9, skin)                         // cabeza y cintura
+            px(0, 4, 13, 2, skin)                                     // banda de los brazos, recta (sin escalón)
             let eye = listening || asleep ? NSColor(white: 0.08, alpha: 1) : PetLook.eyes
             if asleep {
                 px(3, 6, 2, 1, eye); px(8, 6, 2, 1, eye)              // ojos cerrados
