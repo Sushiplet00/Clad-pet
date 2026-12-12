@@ -102,11 +102,11 @@ final class GlassFace: PassThroughView {
 
 /// La etiqueta del hover (nombre y detalle) encima de los vidrios. Es la misma que en pixel.
 final class LabelOverlay: PassThroughView {
-    unowned let menu: RadialMenu
-    init(menu: RadialMenu) { self.menu = menu; super.init(frame: .zero) }
+    unowned let radial: RadialMenu   // no "menu": NSView ya tiene una propiedad con ese nombre
+    init(menu: RadialMenu) { self.radial = menu; super.init(frame: .zero) }
     required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ dirty: NSRect) {
-        if let l = menu.currentLabel() { menu.drawLabel(l) }
+        if let l = radial.currentLabel() { radial.drawLabel(l) }
     }
 }
