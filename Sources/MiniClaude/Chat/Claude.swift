@@ -35,6 +35,7 @@ enum Claude {
         p.arguments = ["-p", "--model", ModelPrefs.model(model.rawValue), "--effort", ModelPrefs.effort, "--tools", "", "--strict-mcp-config",
                        "--setting-sources", "", "--no-session-persistence", "--system-prompt", system]
         p.currentDirectoryURL = supportDir
+        p.environment = Privacy.claudeEnvironment
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
         p.standardInput = inPipe; p.standardOutput = outPipe; p.standardError = errPipe
         do { try p.run() } catch { return done(.failure(.failed("No pude abrir `claude`: \(error.localizedDescription)"))) }

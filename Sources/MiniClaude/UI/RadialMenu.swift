@@ -250,6 +250,15 @@ enum RadialIcons {
         "..#####..",
         "....#....",
         "..#####.."]
+    static let lock = [
+        "....###....",
+        "...#...#...",
+        "...#...#...",
+        "..#######..",
+        "..#.....#..",
+        "..#..o..#..",
+        "..#..o..#..",
+        "..#######.."]
     static let person = [
         "...###...",
         "..#####..",
@@ -559,16 +568,10 @@ final class RadialMenu: NSView {
                 if ContextSense.quiet { p.sense.endOffer(accepted: false) }
                 p.say(ContextSense.quiet ? "🤫" : "👋", 1.5)
             }),
-            RadialItem(label: WritingField.wanted ? "Leer lo que escribo: sí" : "Leer lo que escribo", icon: RadialIcons.paper,
-                       enabled: WritingField.insideApp,
-                       note: !WritingField.insideApp ? "Solo funciona como app instalada"
-                           : (WritingField.wanted && !AXIsProcessTrusted() ? "Falta el permiso de Accesibilidad"
-                              : "Notas, TextEdit, Pages y Mail; no guarda nada"),
-                       on: WritingField.wanted, action: {
-                WritingField.wanted.toggle()
-                if WritingField.wanted && !AXIsProcessTrusted() { WritingField.askPermission() }
-                p.say(WritingField.wanted ? "👀✍️" : "🙈", 1.5)
-            }),
+            // "Leer lo que escribo" se mudó a esta ventana (la configuración va en ventana, no en el radial)
+            RadialItem(label: "Privacidad y memoria…", icon: RadialIcons.lock,
+                       note: "Abre una ventana: qué guardo, qué sale de tu Mac y borrarlo",
+                       action: { p.openSettings(.privacy) }),
             RadialItem(label: Pranks.enabled ? "Travesuras: sí" : "Travesuras: no", icon: RadialIcons.parachute,
                        note: Pranks.enabled ? "Trote y paracaídas, \(Pranks.perDay) al día cuando no estás ocupado" : "Apagadas",
                        on: Pranks.enabled, action: {

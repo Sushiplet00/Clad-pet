@@ -7,8 +7,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     let panel: ChatPanel
     let textView: NSTextView
     let input: NSTextField
-    var sessionID = UUID().uuidString.lowercased()
-    var started = false
+    /// La conversación vive solo aquí, en memoria: al cerrar el chat se olvida. Antes se usaba una sesión de
+    /// Claude Code (--session-id/--resume), que deja la conversación escrita en ~/.claude/projects/ por 30 días.
+    var turns: [(q: String, a: String)] = []
     var lastQuestion = ""
     var pendingOffload: Offload.Plan? { didSet { refreshActions() } }
     var pendingCache: [CacheClean.Entry]? { didSet { refreshActions() } }
@@ -16,7 +17,6 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var pendingMail: MailOrganize.Plan? { didSet { refreshActions() } }
     var pendingAgenda: Agenda.Plan? { didSet { refreshActions() } }
     var pendingConfirm: (yes: () -> Void, cancel: String)? { didSet { refreshActions() } }   // una pregunta de sí o no (ver confirm)
-    var retried = false
 
     let systemBase = """
     Eres Clad, una pequeña mascota que vive en el escritorio del usuario. \
@@ -531,7 +531,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             return
         }
         if !AI.isClaude {
-            // IA gratis en el Mac: pregunta suelta, sin memoria de la conversación (solo Claude Code la guarda)
+            // IA gratis en el Mac: pregunta suelta, sin memoria de la conversación (solo con Claude Code se le manda lo hablado, desde la memoria de Clad)
             guard AI.ready else { append("Clad", "Falta configurar \(AI.provider.title): clic derecho → Ajustes → IA.", orange); return }
             input.isEnabled = false; pet.thinking = true; lastQuestion = q
             AI.ask(q, system: systemPrompt) { [weak self] ok, text in
@@ -553,9 +553,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: claude)
         p.arguments = ["-p", "--model", ModelPrefs.model("haiku"), "--effort", ModelPrefs.effort, "--tools", "", "--strict-mcp-config",
-                       "--setting-sources", "", "--system-prompt", systemPrompt]
-            + (started ? ["--resume", sessionID] : ["--session-id", sessionID])
+                       "--setting-sources", "", "--no-session-persistence", "--system-prompt", systemPrompt]
         p.currentDirectoryURL = supportDir
+        p.environment = Privacy.claudeEnvironment
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
         p.standardInput = inPipe; p.standardOutput = outPipe; p.standardError = errPipe
 
@@ -563,7 +563,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             finish(ok: false, text: "No pude abrir `claude`: \(error.localizedDescription)")
             return
         }
-        inPipe.fileHandleForWriting.write(q.data(using: .utf8)!)
+        inPipe.fileHandleForWriting.write(ChatWindow.withHistory(turns, q).data(using: .utf8)!)
         try? inPipe.fileHandleForWriting.close()
 
         DispatchQueue.global().async {
@@ -937,19 +937,25 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
     }
 
+    /// La pregunta nueva con lo último de la conversación delante (tope ~12.000 caracteres, de lo más nuevo hacia atrás)
+    static func withHistory(_ turns: [(q: String, a: String)], _ q: String) -> String {
+        var kept: [String] = [], total = 0
+        for t in turns.reversed() {
+            let s = "Tú: \(t.q)\nClad: \(t.a)"
+            if total + s.count > 12_000 { break }
+            kept.insert(s, at: 0); total += s.count
+        }
+        guard !kept.isEmpty else { return q }
+        return "Lo que hemos hablado en este chat (contexto, no lo repitas):\n<<<\n" + kept.joined(separator: "\n\n")
+            + "\n>>>\n\nMi pregunta ahora:\n" + q
+    }
+
     func finish(ok: Bool, text: String) {
         pet.thinking = false
         input.isEnabled = true
         panel.makeFirstResponder(input)
-        if !ok && !started && !retried && text.lowercased().contains("already in use") {
-            // la sesión ya existe (un intento anterior la creó aunque falló): la retomamos y reintentamos
-            started = true; retried = true
-            ask(lastQuestion)
-            return
-        }
-        retried = false
         if ok {
-            started = true
+            if !text.isEmpty { turns.append((lastQuestion, text)) }
             append("Claude", text.isEmpty ? "(sin respuesta)" : text, orange)
             pet.say("♥", 1.2)
         } else {
@@ -1109,8 +1115,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     // Al cerrar la ventana empieza una conversación nueva la próxima vez
     func windowWillClose(_ notification: Notification) {
         offeredFallback = false                    // al volver a abrir el chat puede ofrecer de nuevo
-        sessionID = UUID().uuidString.lowercased()
-        started = false
+        turns = []
         textView.string = ""
         laidOutLength = -1
         lastAsked = ""

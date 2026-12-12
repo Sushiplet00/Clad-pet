@@ -335,6 +335,7 @@ extension Pet {
     }
 
     func openProfile() { ProfileWindow.shared.show(pet: self, firstRun: false) }
+    func openSettings(_ s: SettingsWindow.Section) { SettingsWindow.shared.show(pet: self, section: s) }
 
     func setThreshold(_ v: Int64) {
         Offload.threshold = v
