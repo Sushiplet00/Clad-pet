@@ -40,26 +40,30 @@ enum PixelBalloon {
                 for c in inset..<(cols - inset) { mask[bottom + r][c] = true }
             }
         case .cloud:
-            // círculos que se tocan: bultos arriba y abajo, uno a cada lado y un centro que los une
+            // bultitos chicos todo alrededor: círculos de radio fijo en el borde de un rectángulo
             let w = Double(cols), h = Double(bodyRows)
+            let r = max(5, min(10, h * 0.19))                // radio de cada bulto, en pixeles del globo
+            let step = r * 1.8                                // separación: deja una muesca visible entre bultos
             var circles: [(x: Double, y: Double, r: Double)] = []
-            let side = h * 0.36
-            let x0 = side * 1.05, x1 = w - side * 1.05
-            circles.append((x0, h * 0.5, side)); circles.append((x1, h * 0.5, side))
-            let n = max(3, Int((x1 - x0) / (h * 0.42)))
-            for i in 0..<n {
-                let x = x0 + (x1 - x0) * (Double(i) + 0.5) / Double(n)
-                let big = i % 2 == 0
-                circles.append((x, h - (big ? h * 0.31 : h * 0.27) - 0.5, big ? h * 0.31 : h * 0.27))
-                circles.append((x + h * 0.15, (big ? h * 0.25 : h * 0.29) + 0.5, big ? h * 0.25 : h * 0.29))
+            var x = r + 0.5
+            while x <= w - r - 0.5 {                          // arriba y abajo, alternando un poco el tamaño
+                let k = circles.count / 2
+                let rr = k % 2 == 0 ? r : r * 0.85
+                circles.append((x, h - rr - 0.5, rr)); circles.append((x + step / 2, rr + 0.5, rr))
+                x += step
             }
-            for r in 0..<bodyRows {
-                let y = Double(r) + 0.5
+            var y = r * 1.6
+            while y <= h - r * 1.6 {                          // costados
+                circles.append((r + 0.5, y, r)); circles.append((w - r - 0.5, y, r))
+                y += step
+            }
+            for row in 0..<bodyRows {
+                let py = Double(row) + 0.5
                 for c in 0..<cols {
-                    let x = Double(c) + 0.5
-                    var inside = x > x0 && x < x1 && y > h * 0.22 && y < h * 0.78
-                    if !inside { inside = circles.contains { pow(x - $0.x, 2) + pow(y - $0.y, 2) <= $0.r * $0.r } }
-                    if inside { mask[bottom + r][c] = true }
+                    let px = Double(c) + 0.5
+                    var inside = px > r && px < w - r && py > r && py < h - r
+                    if !inside { inside = circles.contains { pow(px - $0.x, 2) + pow(py - $0.y, 2) <= $0.r * $0.r } }
+                    if inside { mask[bottom + row][c] = true }
                 }
             }
         }
