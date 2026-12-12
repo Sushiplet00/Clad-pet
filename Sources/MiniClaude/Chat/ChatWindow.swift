@@ -7,8 +7,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     let panel: ChatPanel
     let textView: NSTextView
     let input: NSTextField
-    var sessionID = UUID().uuidString.lowercased()
-    var started = false
+    /// La conversación vive solo aquí, en memoria: al cerrar el chat se olvida. Antes se usaba una sesión de
+    /// Claude Code (--session-id/--resume), que deja la conversación escrita en ~/.claude/projects/ por 30 días.
+    var turns: [(q: String, a: String)] = []
     var lastQuestion = ""
     var pendingOffload: Offload.Plan? { didSet { refreshActions() } }
     var pendingCache: [CacheClean.Entry]? { didSet { refreshActions() } }
@@ -16,7 +17,6 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var pendingMail: MailOrganize.Plan? { didSet { refreshActions() } }
     var pendingAgenda: Agenda.Plan? { didSet { refreshActions() } }
     var pendingConfirm: (yes: () -> Void, cancel: String)? { didSet { refreshActions() } }   // una pregunta de sí o no (ver confirm)
-    var retried = false
 
     let systemBase = """
     Eres Clad, una pequeña mascota que vive en el escritorio del usuario. \
@@ -435,6 +435,12 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             return
         }
         if Unused.isRequest(q) { proposeUnused(); return }
+        if Learned.isRequest(q) {
+            guard let root = Organize.root(named: f) else {
+                append("Clad", "Esa carpeta no está entre tus carpetas vigiladas (\(Unused.rootNames)), así que no muevo nada ahí.", orange); return
+            }
+            proposeLearned(root); return
+        }
         if let o = Organize.parse(q) {
             guard let root = o.root else {
                 append("Clad", Organize.roots.isEmpty
@@ -531,7 +537,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             return
         }
         if !AI.isClaude {
-            // IA gratis en el Mac: pregunta suelta, sin memoria de la conversación (solo Claude Code la guarda)
+            // IA gratis en el Mac: pregunta suelta, sin memoria de la conversación (solo con Claude Code se le manda lo hablado, desde la memoria de Clad)
             guard AI.ready else { append("Clad", "Falta configurar \(AI.provider.title): clic derecho → Ajustes → IA.", orange); return }
             input.isEnabled = false; pet.thinking = true; lastQuestion = q
             AI.ask(q, system: systemPrompt) { [weak self] ok, text in
@@ -553,9 +559,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: claude)
         p.arguments = ["-p", "--model", ModelPrefs.model("haiku"), "--effort", ModelPrefs.effort, "--tools", "", "--strict-mcp-config",
-                       "--setting-sources", "", "--system-prompt", systemPrompt]
-            + (started ? ["--resume", sessionID] : ["--session-id", sessionID])
+                       "--setting-sources", "", "--no-session-persistence", "--system-prompt", systemPrompt]
         p.currentDirectoryURL = supportDir
+        p.environment = Privacy.claudeEnvironment
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
         p.standardInput = inPipe; p.standardOutput = outPipe; p.standardError = errPipe
 
@@ -563,7 +569,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             finish(ok: false, text: "No pude abrir `claude`: \(error.localizedDescription)")
             return
         }
-        inPipe.fileHandleForWriting.write(q.data(using: .utf8)!)
+        inPipe.fileHandleForWriting.write(ChatWindow.withHistory(turns, q).data(using: .utf8)!)
         try? inPipe.fileHandleForWriting.close()
 
         DispatchQueue.global().async {
@@ -891,6 +897,36 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
     }
 
+    /// Ordena las imágenes sueltas con las categorías que le enseñaste (visión de Apple, en este Mac)
+    func proposeLearned(_ root: (name: String, url: URL)) {
+        let cats = Learned.ready
+        guard !cats.isEmpty else {
+            append("Clad", Learned.all.isEmpty
+                   ? "Todavía no me enseñas ninguna categoría. Te abrí la ventana: crea una, dale unos ejemplos y vuelve a pedírmelo."
+                   : "Tus categorías necesitan al menos \(Learned.minExamples) ejemplos cada una. Te abrí la ventana para agregarlos.", orange)
+            pet.openSettings(.taught); return
+        }
+        let files = Array(Organize.looseFiles(in: root.url).prefix(Organize.maxFiles)).filter(Learned.isImage)
+        guard !files.isEmpty else { append("Clad", "\(root.name) no tiene imágenes sueltas ✨", orange); return }
+        input.isEnabled = false
+        pet.thinking = true
+        append("Clad", "Comparo las \(files.count) imágenes sueltas de \(root.name) con tus ejemplos (\(cats.map { $0.name }.joined(separator: ", "))). Lo hago en este Mac: no sale ninguna foto…", orange)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let r = Learned.plan(files, categories: cats)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.pet.thinking = false
+                self.input.isEnabled = true
+                self.panel.makeFirstResponder(self.input)
+                var note: [String] = []
+                if r.unsure > 0 { note.append("\(r.unsure) no se parecían lo suficiente a ninguna categoría (o se parecían a dos), así que quedan donde están.") }
+                if r.unreadable > 0 { note.append("\(r.unreadable) no las pude leer.") }
+                self.showOrganizePlan(.init(root: root.url, rootName: root.name, groups: r.groups, byAI: false, mode: .learned),
+                                      note: note.isEmpty ? nil : note.joined(separator: " "))
+            }
+        }
+    }
+
     func showOrganizePlan(_ plan: Organize.Plan, note: String?) {
         var msg = note.map { $0 + "\n" } ?? ""
         guard !plan.groups.isEmpty else {
@@ -903,7 +939,8 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if plan.groups.count > 12 { rows.append(("…y \(plan.groups.count - 12) carpetas más", plan.groups.dropFirst(12).reduce(0) { $0 + $1.files.count })) }
         let ruled = plan.groups.filter { $0.dest != nil }.reduce(0) { $0 + $1.files.count }
         appendCard(title: plan.mode == .rules ? "Tus reglas" : "Ordenar " + plan.rootName, total: total, rows: rows, undoable: true,
-                   extra: (plan.mode != .rules && ruled > 0 ? "Las filas con → siguen tus reglas. " : "") + "Lo demás queda donde está.")
+                   extra: (plan.mode == .learned && ruled > 0 ? "Las filas con → van a la carpeta que elegiste. "
+                          : plan.mode != .rules && ruled > 0 ? "Las filas con → siguen tus reglas. " : "") + "Lo demás queda donde está.")
         pendingOrganize = plan
         pet.say("?", 2)
     }
@@ -937,19 +974,25 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
     }
 
+    /// La pregunta nueva con lo último de la conversación delante (tope ~12.000 caracteres, de lo más nuevo hacia atrás)
+    static func withHistory(_ turns: [(q: String, a: String)], _ q: String) -> String {
+        var kept: [String] = [], total = 0
+        for t in turns.reversed() {
+            let s = "Tú: \(t.q)\nClad: \(t.a)"
+            if total + s.count > 12_000 { break }
+            kept.insert(s, at: 0); total += s.count
+        }
+        guard !kept.isEmpty else { return q }
+        return "Lo que hemos hablado en este chat (contexto, no lo repitas):\n<<<\n" + kept.joined(separator: "\n\n")
+            + "\n>>>\n\nMi pregunta ahora:\n" + q
+    }
+
     func finish(ok: Bool, text: String) {
         pet.thinking = false
         input.isEnabled = true
         panel.makeFirstResponder(input)
-        if !ok && !started && !retried && text.lowercased().contains("already in use") {
-            // la sesión ya existe (un intento anterior la creó aunque falló): la retomamos y reintentamos
-            started = true; retried = true
-            ask(lastQuestion)
-            return
-        }
-        retried = false
         if ok {
-            started = true
+            if !text.isEmpty { turns.append((lastQuestion, text)) }
             append("Claude", text.isEmpty ? "(sin respuesta)" : text, orange)
             pet.say("♥", 1.2)
         } else {
@@ -1109,8 +1152,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     // Al cerrar la ventana empieza una conversación nueva la próxima vez
     func windowWillClose(_ notification: Notification) {
         offeredFallback = false                    // al volver a abrir el chat puede ofrecer de nuevo
-        sessionID = UUID().uuidString.lowercased()
-        started = false
+        turns = []
         textView.string = ""
         laidOutLength = -1
         lastAsked = ""

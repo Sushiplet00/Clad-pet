@@ -4,7 +4,7 @@ import Cocoa
 // Arma un plan, lo muestra, espera un "sí" y recién ahí mueve. Cada vez queda en una pila para deshacer.
 
 enum Organize {
-    enum Mode { case project, date, rules }
+    enum Mode { case project, date, rules, learned }
     /// dest: carpeta fija (la de una regla tuya). nil = una carpeta nueva con `name` dentro de la carpeta que se organiza
     struct Group { let name: String; let files: [URL]; var dest: URL? = nil }
     struct Plan { let root: URL; let rootName: String; let groups: [Group]; let byAI: Bool; let mode: Mode }
@@ -179,7 +179,8 @@ extension Pet {
         var doneMoves: [Move] = [], created = Set<String>(), failed = 0
         workQueue = moves.map { m in { if Organize.perform(m, created: &created) { doneMoves.append(m) } else { failed += 1 } } }
         onWorkFinished = { [unowned self] now in
-            let how = plan.mode == .rules ? "según tus reglas" : plan.mode == .date ? "por fecha" : "por proyecto"
+            let how = plan.mode == .rules ? "según tus reglas" : plan.mode == .date ? "por fecha"
+                : plan.mode == .learned ? "con lo que me enseñaste" : "por proyecto"
             if !doneMoves.isEmpty {
                 History.add(HistoryEntry(kind: plan.mode == .rules ? .rules : .organize,
                                          title: plan.mode == .rules ? "Apliqué tus reglas a \(doneMoves.count) archivo(s)"

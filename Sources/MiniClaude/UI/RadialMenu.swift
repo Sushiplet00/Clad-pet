@@ -250,6 +250,25 @@ enum RadialIcons {
         "..#####..",
         "....#....",
         "..#####.."]
+    static let eye = [
+        "...........",
+        "...#####...",
+        ".##.....##.",
+        "#...ooo...#",
+        "#..ooooo..#",
+        "#...ooo...#",
+        ".##.....##.",
+        "...#####...",
+        "..........."]
+    static let lock = [
+        "....###....",
+        "...#...#...",
+        "...#...#...",
+        "..#######..",
+        "..#.....#..",
+        "..#..o..#..",
+        "..#..o..#..",
+        "..#######.."]
     static let person = [
         "...###...",
         "..#####..",
@@ -369,13 +388,18 @@ final class RadialMenu: NSView {
         // Organizar: una burbuja por carpeta vigilada, más tus reglas
         let roots = Organize.roots
         let ruleCount = Rules.current.rules.count
+        let learnedCount = Learned.ready.count
         var orgItems: [RadialItem] = roots.map { r in
             RadialItem(label: r.name, text: String(r.name.prefix(4)), children: [
                 RadialItem(label: "\(r.name) por proyecto", icon: RadialIcons.folder, enabled: !busy,
                            note: busyNote ?? (ruleCount > 0 ? "Primero tus reglas; lo demás con IA, solo los nombres" : "Con IA: por tema, solo con los nombres"),
                            action: { p.organizeFromMenu(r, mode: .project, title: "\(r.name.lowercased()) por proyecto") }),
                 RadialItem(label: "\(r.name) por fecha", text: "mes", enabled: !busy, note: busyNote ?? "Una carpeta por año y mes",
-                           action: { p.organizeFromMenu(r, mode: .date, title: "\(r.name.lowercased()) por fecha") })])
+                           action: { p.organizeFromMenu(r, mode: .date, title: "\(r.name.lowercased()) por fecha") }),
+                RadialItem(label: "Imágenes con lo que me enseñaste", icon: RadialIcons.eye, enabled: !busy,
+                           note: busyNote ?? (learnedCount > 0 ? "\(learnedCount) categoría(s); comparo en tu Mac, te muestro el plan"
+                                                                 : "Abre una ventana para enseñarme con ejemplos"),
+                           action: { p.organizeLearnedFromMenu(r) })])
         }
         orgItems.append(RadialItem(label: "Aplicar mis reglas", icon: RadialIcons.ruler, enabled: !busy && ruleCount > 0 && !roots.isEmpty,
                                    note: busyNote ?? (ruleCount == 0 ? "Todavía no escribes reglas" : "\(ruleCount) regla(s); te muestro el plan antes"),
@@ -559,16 +583,10 @@ final class RadialMenu: NSView {
                 if ContextSense.quiet { p.sense.endOffer(accepted: false) }
                 p.say(ContextSense.quiet ? "🤫" : "👋", 1.5)
             }),
-            RadialItem(label: WritingField.wanted ? "Leer lo que escribo: sí" : "Leer lo que escribo", icon: RadialIcons.paper,
-                       enabled: WritingField.insideApp,
-                       note: !WritingField.insideApp ? "Solo funciona como app instalada"
-                           : (WritingField.wanted && !AXIsProcessTrusted() ? "Falta el permiso de Accesibilidad"
-                              : "Notas, TextEdit, Pages y Mail; no guarda nada"),
-                       on: WritingField.wanted, action: {
-                WritingField.wanted.toggle()
-                if WritingField.wanted && !AXIsProcessTrusted() { WritingField.askPermission() }
-                p.say(WritingField.wanted ? "👀✍️" : "🙈", 1.5)
-            }),
+            // "Leer lo que escribo" se mudó a esta ventana (la configuración va en ventana, no en el radial)
+            RadialItem(label: "Memoria y privacidad…", icon: RadialIcons.lock,
+                       note: "Abre una ventana: lo que me enseñaste, qué guardo y qué sale de tu Mac",
+                       action: { p.openSettings(.taught) }),
             RadialItem(label: Pranks.enabled ? "Travesuras: sí" : "Travesuras: no", icon: RadialIcons.parachute,
                        note: Pranks.enabled ? "Trote y paracaídas, \(Pranks.perDay) al día cuando no estás ocupado" : "Apagadas",
                        on: Pranks.enabled, action: {

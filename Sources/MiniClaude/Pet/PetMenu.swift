@@ -335,6 +335,14 @@ extension Pet {
     }
 
     func openProfile() { ProfileWindow.shared.show(pet: self, firstRun: false) }
+    /// Archivos → Organizar → <carpeta> → Imágenes con lo que me enseñaste. Sin categorías listas, abre la ventana para enseñarle.
+    func organizeLearnedFromMenu(_ root: (name: String, url: URL)) {
+        guard !Learned.ready.isEmpty else { openSettings(.taught); return }
+        openChat()
+        chat.append("Tú", "👁 Ordenar imágenes de \(root.name) con lo que te enseñé", .secondaryLabelColor)
+        chat.proposeLearned(root)
+    }
+    func openSettings(_ s: SettingsWindow.Section) { SettingsWindow.shared.show(pet: self, section: s) }
 
     func setThreshold(_ v: Int64) {
         Offload.threshold = v
