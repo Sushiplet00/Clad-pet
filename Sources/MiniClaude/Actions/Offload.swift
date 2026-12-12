@@ -15,8 +15,20 @@ enum Offload {
     static let presets: [Int64] = [100, 250, 500, 1_000, 2_000, 4_000].map { $0 * 1_000_000 }
     static let home = FileManager.default.homeDirectoryForCurrentUser
     static var rootsOverride: [(name: String, url: URL)]?      // solo para pruebas
-    /// Solo las carpetas vigiladas (antes eran fijas: Escritorio, Descargas, Documentos y Películas)
-    static var roots: [(name: String, url: URL)] { rootsOverride ?? Organize.roots }
+    /// Dónde busca pesados: a propósito más amplio que las carpetas vigiladas (Chris la usa para sacar rápido del Mac
+    /// lo que no necesita). Buscar no hace daño; lo estrecho es borrar el original: siempre con plan, "sí",
+    /// copia verificada byte por byte y fila en "Lo último que hice". Suma las vigiladas que no estén ya dentro.
+    static var roots: [(name: String, url: URL)] {
+        if let r = rootsOverride { return r }
+        var out: [(name: String, url: URL)] = [
+            ("Escritorio", home.appendingPathComponent("Desktop")),
+            ("Descargas", home.appendingPathComponent("Downloads")),
+            ("Documentos", home.appendingPathComponent("Documents")),
+            ("Películas", home.appendingPathComponent("Movies"))]
+        for w in Organize.roots where !out.contains(where: { Watched.inside(Watched.norm(w.url), Watched.norm($0.url)) }) { out.append(w) }
+        return out
+    }
+    static var rootNames: String { roots.map { $0.name }.joined(separator: ", ") }
     static var volumesOverride: [URL]? = nil          // para pruebas
 
     static func human(_ b: Int64) -> String {
@@ -107,10 +119,15 @@ enum Offload {
     }
 
     /// Dónde queda en la tarjeta: SD/Mini Claude/Descargas/subcarpeta/archivo
+    /// Dónde queda en la tarjeta: SD/Clad/<tipo>/<año>/archivo (Videos/2025/viaje.mov).
+    /// Por tipo primero porque en la tarjeta uno busca "los videos" antes que "lo de marzo", y lo que se manda
+    /// son sobre todo videos, fotos e instaladores; el año (de cuando se creó) evita carpetas de miles de archivos.
+    /// No hace falta guardar la carpeta de origen en la ruta: "Lo último que hice" sabe de dónde vino cada uno.
     static func destination(_ i: Item, card: URL) -> URL {
-        let root = i.rootURL.standardizedFileURL.path
-        let rel = String(i.url.standardizedFileURL.path.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        var dest = card.appendingPathComponent("Clad").appendingPathComponent(i.root).appendingPathComponent(rel)
+        let created = (try? i.url.resourceValues(forKeys: [.creationDateKey]))?.creationDate
+        let year = created.map { String(Calendar.current.component(.year, from: $0)) } ?? "Sin fecha"
+        var dest = card.appendingPathComponent("Clad").appendingPathComponent(Tidy.category(i.url))
+            .appendingPathComponent(year).appendingPathComponent(i.url.lastPathComponent)
         let fm = FileManager.default
         if fm.fileExists(atPath: dest.path) {
             let base = dest.deletingPathExtension().lastPathComponent, ext = dest.pathExtension, dir = dest.deletingLastPathComponent()
@@ -139,13 +156,18 @@ enum Offload {
     /// Solo archivos de carpetas vigiladas.
     static func move(_ i: Item, card: URL) -> Move? {
         let fm = FileManager.default
-        guard Watched.contains(i.url.deletingLastPathComponent()) else { return nil }
+        let dir = Watched.norm(i.url.deletingLastPathComponent())
+        guard roots.contains(where: { Watched.inside(dir, Watched.norm($0.url)) }) else { return nil }
         let dest = destination(i, card: card)
         do {
             try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: i.url, to: dest)
+            // Que la copia esté de verdad escrita en la tarjeta, no en la memoria del Mac esperando: si no,
+            // al compararla leería la memoria y un tirón del cable después de borrar el original la dejaría a medias.
+            guard flush(dest) else { try? fm.removeItem(at: dest); return nil }
             let copied = (try? fm.attributesOfItem(atPath: dest.path)[.size] as? Int64) ?? -1
             guard copied == i.size, sameContents(i.url, dest) else { try? fm.removeItem(at: dest); return nil }
+            guard fm.fileExists(atPath: card.path), fm.fileExists(atPath: dest.path) else { return nil }   // ¿se desconectó?
             try fm.removeItem(at: i.url)
             return Move(from: i.url.path, to: dest.path)
         } catch {
@@ -154,6 +176,14 @@ enum Offload {
             try? fm.removeItem(at: dest)
             return nil
         }
+    }
+
+    /// Obliga a escribir en el disco lo que quedó en memoria (F_FULLFSYNC: hasta el medio físico)
+    static func flush(_ u: URL) -> Bool {
+        let fd = open(u.path, O_RDONLY)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return fcntl(fd, F_FULLFSYNC) == 0 || fsync(fd) == 0
     }
 
     static var canUndo: Bool { History.canUndo([.sd]) }
@@ -175,6 +205,7 @@ enum Offload {
                 try fm.createDirectory(at: back.deletingLastPathComponent(), withIntermediateDirectories: true)
                 let size = (try? fm.attributesOfItem(atPath: m.to)[.size] as? Int64) ?? -2
                 try fm.copyItem(atPath: m.to, toPath: back.path)
+                _ = flush(back)
                 let copied = (try? fm.attributesOfItem(atPath: back.path)[.size] as? Int64) ?? -1
                 guard copied == size, sameContents(URL(fileURLWithPath: m.to), back) else { try? fm.removeItem(at: back); failed += 1; left.append(m); continue }
                 try fm.removeItem(atPath: m.to)

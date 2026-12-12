@@ -1010,10 +1010,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if let t = Offload.parseThreshold(q) { Offload.threshold = max(t, 10_000_000) }
         input.isEnabled = false
         pet.thinking = true
-        guard !Offload.roots.isEmpty else {
-            append("Clad", "No tienes carpetas vigiladas, así que no muevo nada a la tarjeta. Agrégalas en Archivos → Organizar → Reglas y carpetas.", orange); return
-        }
-        append("Clad", "Reviso tus carpetas vigiladas (\(Unused.rootNames)) buscando archivos de más de \(Offload.human(Offload.threshold))…", orange)
+        append("Clad", "Reviso \(Offload.rootNames) buscando archivos de más de \(Offload.human(Offload.threshold))…", orange)
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Offload.plan()
             DispatchQueue.main.async {
@@ -1040,7 +1037,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                     if cloud > 0 {
                         msg += "\n\n⚠️ \(cloud) de estos están en una carpeta que iCloud sincroniza: al sacarlos del Mac también desaparecen de iCloud en tus otros equipos (quedan solo en la tarjeta)."
                     }
-                    msg += "\n\nLos copio a la carpeta \"Clad\" de la tarjeta, reviso que la copia sea idéntica (byte por byte) y recién ahí los borro del Mac. Se puede deshacer.\n¿Los muevo?"
+                    msg += "\n\nLos copio a la carpeta \"Clad\" de la tarjeta, ordenados por tipo y año (Clad/Videos/2025/…), reviso que la copia sea idéntica (byte por byte) y recién ahí los borro del Mac. Se puede deshacer.\n¿Los muevo?"
                     self.pendingOffload = plan
                     self.append("Clad", msg, orange)
                     self.pet.say("?", 2)

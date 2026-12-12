@@ -2,7 +2,8 @@ import Cocoa
 
 // MARK: - Carpetas vigiladas: Clad solo mueve archivos que estén en estas carpetas (o dentro de ellas)
 // Por defecto Escritorio y Descargas. Las eliges tú en Archivos → Organizar → Reglas y carpetas.
-// Aplica a ordenar por tipo, organizar, aplicar reglas, sugerir papelera y mandar a la SD.
+// Aplica a ordenar por tipo, organizar, aplicar reglas y sugerir papelera. La SD busca más amplio a propósito
+// (Escritorio, Descargas, Documentos, Películas y las vigiladas) porque siempre muestra el plan y pide un sí.
 // No aplica a lo que tú le sueltas encima para tirarlo a la papelera (eso lo eliges archivo por archivo),
 // ni a colorear carpetas (no mueve nada) ni a limpiar la caché (no son tus archivos).
 

@@ -98,7 +98,7 @@ extension Pet {
         guard let u = sender.representedObject as? URL, Watched.problem(with: u, current: Watched.saved) == nil else { return }
         Watched.saved = Watched.saved + [u.standardizedFileURL]
         say("👀", 1.5)
-        report("Ahora vigilo \(Watched.name(u)): ahí puedo ordenar, organizar, sugerir papelera y mandar pesados a la SD. Se quita en Archivos → Organizar → Reglas y carpetas.")
+        report("Ahora vigilo \(Watched.name(u)): ahí puedo ordenar, organizar y sugerir papelera. Se quita en Archivos → Organizar → Reglas y carpetas.")
     }
 
     @objc func dropTrash(_ sender: NSMenuItem) {

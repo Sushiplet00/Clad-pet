@@ -207,8 +207,11 @@ final class Pet: NSView {
                 else { failed.append(i.url.lastPathComponent) }
             }
             if moved.isEmpty { DispatchQueue.main.sync { History.save(History.entries.filter { $0.id != entry.id }) } }
-            var msg = "¡Listo! Mandé \(moved.count) archivo(s) a \"\(plan.cardName)\" y liberé \(Offload.human(bytes)) en tu Mac.\nQuedaron en la carpeta \"Clad\" de la tarjeta, ordenados por la carpeta de donde venían."
+            var msg = "¡Listo! Mandé \(moved.count) archivo(s) a \"\(plan.cardName)\" y liberé \(Offload.human(bytes)) en tu Mac.\nQuedaron en la carpeta \"Clad\" de la tarjeta, ordenados por tipo y año."
             if !failed.isEmpty { msg += "\nNo pude mover \(failed.count) (los dejé donde estaban): " + failed.prefix(5).joined(separator: ", ") }
+            if !failed.isEmpty && !FileManager.default.fileExists(atPath: plan.card.path) {
+                msg += "\nLa tarjeta se desconectó a mitad de camino: lo que alcancé a mover está anotado, y lo demás sigue en tu Mac sin tocar."
+            }
             msg += "\nPara traerlos de vuelta (con la tarjeta conectada): clic derecho → Archivos → Lo último que hice."
             return msg
         }, done: done)

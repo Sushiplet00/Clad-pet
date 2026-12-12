@@ -280,7 +280,7 @@ final class RulesWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
         let views: [NSView] = [
             section("Carpetas vigiladas",
-                    "Solo ordeno, organizo, aplico reglas, sugiero papelera y mando pesados a la SD con lo que está en estas carpetas "
+                    "Solo ordeno, organizo, aplico reglas y sugiero papelera con lo que está en estas carpetas "
                     + "(y sus subcarpetas). Fuera de ellas no muevo nada. Hasta \(Watched.maxFolders)."),
             foldersStack, folderButtons,
             section("Tus reglas",
