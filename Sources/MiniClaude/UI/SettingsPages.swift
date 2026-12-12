@@ -125,27 +125,60 @@ extension SettingsWindow {
         }]))
         v.append(para("La uso cuando no está sonando ninguna.", small: true))
 
-        // Radio (Música → Radio): estaciones de Apple Music, no tu biblioteca. Suena en la app Música, escondida.
-        let st = Music.stations
-        let chosen = Music.station
-        v.append(row([NSTextField(labelWithString: "Radio:"),
-                      segmented(st.map { $0.short }, selected: st.firstIndex { $0.key == chosen.key }) { [weak self] i in
-            Music.station = st[i]
-            p.say("📻 " + st[i].short, 1.5)
+        // Radio (Música → Radio): música que no eliges tú, con la perilla entre lo tuyo y lo distinto
+        v.append(heading("Radio"))
+        let mixes = MusicRadio.Mix.allCases
+        v.append(row([NSTextField(labelWithString: "Qué pone:"),
+                      segmented(mixes.map { $0.label }, selected: mixes.firstIndex(of: MusicRadio.mix)) { [weak self] i in
+            MusicRadio.mix = mixes[i]
+            p.say("📻 " + mixes[i].label.lowercased(), 1.5)
             self?.render()
         }]))
-        v.append(para("\(chosen.name): \(chosen.note.lowercased()). Suena en la app Música sin abrirte la ventana, "
-            + "y necesita tu cuenta de Apple Music. Mientras suena, Clad te dice cada canción.", small: true))
-        v.append(row([button("Usar el enlace de estación que copiaste") { [weak self] in
+        v.append(para("Parecido a lo mío: las fuentes que marcaste como tuyas. Sorpréndeme: las distintas. Mezcla: una u otra cada vez "
+            + "que la prendes. «Otra cosa» en el menú siempre salta a algo distinto. Con IA y con tus gustos escritos, elige leyendo tus gustos.",
+            small: true))
+        let spotify = MusicRadio.usesSpotify
+        let srcs = MusicRadio.sources(spotify: spotify)
+        v.append(para(spotify
+            ? "Suena en Spotify (tu app por defecto). Spotify no deja que otra app busque ni recomiende, así que pone solo lo que agregues aquí: "
+              + "tu Descubrimiento semanal o un Daily Mix como tuyos, y playlists de otros géneros como distintas."
+            : "Suena en Música, sin abrirte la ventana, con tu cuenta de Apple Music. Las radios en vivo de Apple no salen de tu biblioteca.",
+            small: true))
+        if srcs.isEmpty { v.append(para("Todavía no hay nada que poner: agrega un enlace.", small: true)) }
+        for src in srcs {
+            let custom = MusicRadio.added.contains(src)
+            let buttons: [NSView] = custom ? [button("Quitar") { [weak self] in MusicRadio.remove(src); self?.render() }] : []
+            v.append(fileRow(src.name, src.mine ? "Parecido a lo tuyo" : "Distinta, para sorprenderte", buttons: buttons))
+        }
+        func addCopied(mine: Bool) {
             let s = NSPasteboard.general.string(forType: .string) ?? ""
-            if let id = Music.stationID(fromLink: s) { Music.useStationLink(id); p.say("📻 listo", 1.5) }
-            else { p.say("copia un enlace de estación de Apple Music", 3) }
-            self?.render()
-        }]))
-        v.append(para("En Música, abre cualquier estación, Compartir → Copiar enlace, y toca el botón.", small: true))
+            guard var src = MusicRadio.parseLink(s) else {
+                p.say("copia un enlace de Apple Music o Spotify", 3); return
+            }
+            src.mine = mine
+            p.say(MusicRadio.add(src) ? "📻 agregada" : "ya estaba", 1.5)
+        }
+        v.append(row([button("Agregar el enlace copiado como mío") { [weak self] in addCopied(mine: true); self?.render() },
+                      button("…como distinto") { [weak self] in addCopied(mine: false); self?.render() }]))
+        v.append(para("En Música o Spotify: Compartir → Copiar enlace (estación, playlist, álbum o artista) y toca un botón.", small: true))
+
+        v.append(heading("Tus gustos musicales"))
         let liked = Music.likes.count
-        v.append(para(liked == 0 ? "Me gusta: todavía no guardas ninguna. Con la radio sonando, Música → Me gusta esta."
-                                 : "Me gusta: \(liked) canción(es) guardada(s). Se ven y se borran en Privacidad.", small: true))
+        let taste = MusicTaste.text
+        v.append(para(taste.isEmpty
+            ? "Todavía no escribes tus gustos. Se arman con tus «Me gusta» cuando tocas Actualizar, y puedes escribirlos a mano."
+            : taste.components(separatedBy: "\n").filter { !$0.hasPrefix("#") && !$0.isEmpty }.prefix(8).joined(separator: "\n")))
+        v.append(row([button("Actualizar con mis me gusta (\(liked))") { [weak self] in
+                          MusicTaste.update { m in DispatchQueue.main.async { p.say(String(m.prefix(50)), 3); self?.render() } }
+                      },
+                      button("Editar…") { MusicTaste.edit() },
+                      button("Borrar") { [weak self] in
+                          self?.confirm("¿Borrar tus gustos musicales?", "La radio vuelve a elegir al azar dentro de lo tuyo o lo distinto. "
+                              + "Tus me gusta no se borran (eso está en Privacidad).", "Borrar") { MusicTaste.erase(); self?.render() }
+                      }]))
+        v.append(para("Es texto que decides tú: Clad no anota lo que suena, solo lo que marcas con Me gusta y lo que escribas. "
+            + "Con Claude Code, para elegir la radio le manda tus gustos y los nombres de las fuentes. Se ve y se borra también en Privacidad.",
+            small: true))
 
         v.append(heading("En el menú"))
         v.append(para("«No molestar» está en el menú, en la burbuja Clad, porque se prende y se apaga en el momento. "
