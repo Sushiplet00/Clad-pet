@@ -15,11 +15,11 @@ final class ChatBalloonView: NSView {
     static let width: CGFloat = 340
     static var margin: CGFloat { PixelBalloon.p + 12 }                 // borde + aire
     static var innerWidth: CGFloat { width - 2 * margin }
-    /// Espacio bajo el globo para la cola pixel. En estilo Apple no hay cola: el vidrio queda justo sobre la cabeza.
+    /// Espacio bajo el globo para la cola pixel. En estilo Glass no hay cola: el vidrio queda justo sobre la cabeza.
     static var tailSpace: CGFloat { UITheme.isGlass ? 0 : CGFloat(PixelBalloon.tailRows + 1) * PixelBalloon.p }
     static let glassRadius: CGFloat = 20
 
-    /// Tu ficha: gris en pixel, un toque del acento en Apple (se evalúa al dibujar, así cambia con el estilo)
+    /// Tu ficha: gris en pixel, un toque del acento en Glass (se evalúa al dibujar, así cambia con el estilo)
     static let chipColor = NSColor(name: nil) { a in
         let dark = a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         if UITheme.isGlass { return UITheme.accent.withAlphaComponent(dark ? 0.32 : 0.18) }
@@ -39,7 +39,7 @@ final class ChatBalloonView: NSView {
     var thinking = false
     var cloudText: () -> String = { "" }
 
-    /// Estilo Apple: el vidrio del sistema ocupa todo el globo y las piezas del chat van dentro de él (`host`),
+    /// Estilo Glass: el vidrio del sistema ocupa todo el globo y las piezas del chat van dentro de él (`host`),
     /// para que el sistema les ajuste el contraste según lo que hay detrás. En pixel todo va directo aquí.
     private(set) var glass: NSView?
     private(set) var glassFace: GlassChatFace?
@@ -90,7 +90,7 @@ final class ChatBalloonView: NSView {
 
     override func draw(_ dirty: NSRect) {
         NSColor.clear.set(); bounds.fill(using: .copy)
-        guard glass == nil else { return }                   // en estilo Apple dibuja GlassChatFace, sobre el vidrio
+        guard glass == nil else { return }                   // en estilo Glass dibuja GlassChatFace, sobre el vidrio
         let dark = PixelBalloon.isDark(self)
         let p = PixelBalloon.p
         NSGraphicsContext.current?.shouldAntialias = false
@@ -199,7 +199,7 @@ final class PixelButton: NSView {
         a.draw(at: NSPoint(x: ((bounds.width - s.width) / 2).rounded(), y: ((bounds.height - s.height) / 2).rounded() + (pressed ? -1 : 0)))
     }
 
-    /// Estilo Apple: cápsula lisa. El principal en el acento con letra blanca; el otro, un gris del sistema.
+    /// Estilo Glass: cápsula lisa. El principal en el acento con letra blanca; el otro, un gris del sistema.
     private func drawGlassStyle() {
         NSGraphicsContext.current?.shouldAntialias = true
         if style != .plain {
