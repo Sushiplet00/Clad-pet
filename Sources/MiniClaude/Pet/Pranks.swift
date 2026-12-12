@@ -2,7 +2,7 @@ import Cocoa
 
 // MARK: - Travesuras: trote por detrás de las ventanas y paracaídas (según TRAVESURAS-CLIMA.md, 2026-12-11)
 //
-// Ajustes → Travesuras: 0, 2, 4 (por defecto) o 6 al día, alternando trote y paracaídas, repartidas entre las 8 y las 22.
+// Ajustes → Travesuras: sí/no. Son 4 al día (fijo), alternando trote y paracaídas, repartidas entre las 8 y las 22.
 // A la hora que toca solo salen si estás en el Mac (actividad hace menos de 60 s), no escribiste en 20 s, no presentas,
 // sin "No molestar", sin menú, chat, dictado, video ni telaraña. Si no, vuelve a mirar en 30 s. Cada una vale hasta la
 // hora de la siguiente: si no hubo buen momento, ese día salen menos. Nunca se fuerzan.
@@ -30,11 +30,13 @@ struct Prank {
 }
 
 enum Pranks {
-    static var perDay: Int {
-        get { UserDefaults.standard.object(forKey: "travesuras") as? Int ?? 4 }
-        set { UserDefaults.standard.set(newValue, forKey: "travesuras") }
+    /// Un solo interruptor (Ajustes → Travesuras). La cantidad es fija: son sorpresas, no algo que se dosifica.
+    static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: "travesurasOn") as? Bool
+              ?? ((UserDefaults.standard.object(forKey: "travesuras") as? Int ?? 4) > 0) }   // respeta si antes elegiste 0
+        set { UserDefaults.standard.set(newValue, forKey: "travesurasOn") }
     }
-    static let options = [0, 2, 4, 6]
+    static let perDay = 4
 
     /// Ventanas normales de otras apps, de adelante hacia atrás, con su número (para ordenarse debajo)
     static func windows(on screen: NSRect) -> [(rect: NSRect, number: Int)] {
@@ -220,8 +222,8 @@ final class PrankClock {
     static func slots(_ n: Int) -> [Double] { (0..<n).map { 8 + 14 * (Double($0) + 0.5) / Double(n) } }
 
     func check() {
+        guard Pranks.enabled else { return }
         let n = Pranks.perDay
-        guard n > 0 else { return }
         let now = Date(), key = WeatherClock.dayKey(now)
         if key != day { day = key; done = [] }
         let c = Calendar.current.dateComponents([.hour, .minute], from: now)
@@ -235,7 +237,7 @@ final class PrankClock {
         go()
     }
 
-    /// Ajustes → Travesuras → Ahora (para verla)
+    /// Una ya (al encender Travesuras se hace una de muestra)
     func go() {
         pet.startPrank(nextKind)
         nextKind = nextKind == .trot ? .parachute : .trot

@@ -6,13 +6,10 @@ import Network
 // MARK: Telaraña
 //
 // Cuenta 45 min sin teclado ni mouse en todo el Mac (CGEventSource), no el tiempo sin tocar a Clad. No avanza con
-// video ni presentando (estar quieto mirando algo no es "abandonarlo"). Se completa 3 min después. Ajustes → Telaraña.
+// video ni presentando (estar quieto mirando algo no es "abandonarlo"). Se completa 3 min después. Sin interruptor:
+// solo aparece cuando no estás, y al volver se la sacude, así que nunca interrumpe.
 
 enum Web {
-    static var enabled: Bool {
-        get { UserDefaults.standard.object(forKey: "telarana") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "telarana") }
-    }
     static let start: Double = 45 * 60
     static let grow: Double = 180
 
@@ -27,8 +24,8 @@ extension Pet {
         let dt = webClockLast == 0 ? 0 : now - webClockLast
         webClockLast = now
         let idle = Web.macIdle
-        if !Web.enabled || idle < 2 {
-            if webLevel > 0.3 && Web.enabled { say("¡uf!", 1.2); hopV = 5 }   // volviste: se sacude la tela
+        if idle < 2 {
+            if webLevel > 0.3 { say("¡uf!", 1.2); hopV = 5 }   // volviste: se sacude la tela
             webClock = 0
         } else if media != .video && !presenting {
             webClock += min(dt, 1)                       // pausado con video o presentando
