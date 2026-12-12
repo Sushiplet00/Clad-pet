@@ -123,7 +123,29 @@ extension SettingsWindow {
                       segmented(players.map { $0.label }, selected: players.firstIndex(of: Music.preferred), disabled: notInstalled) { i in
             p.musicAppFromMenu(players[i])
         }]))
-        v.append(para("La uso cuando no está sonando ninguna. El modo DJ pone la \(Music.stationName) en Música.", small: true))
+        v.append(para("La uso cuando no está sonando ninguna.", small: true))
+
+        // Radio (Música → Radio): estaciones de Apple Music, no tu biblioteca. Suena en la app Música, escondida.
+        let st = Music.stations
+        let chosen = Music.station
+        v.append(row([NSTextField(labelWithString: "Radio:"),
+                      segmented(st.map { $0.short }, selected: st.firstIndex { $0.key == chosen.key }) { [weak self] i in
+            Music.station = st[i]
+            p.say("📻 " + st[i].short, 1.5)
+            self?.render()
+        }]))
+        v.append(para("\(chosen.name): \(chosen.note.lowercased()). Suena en la app Música sin abrirte la ventana, "
+            + "y necesita tu cuenta de Apple Music. Mientras suena, Clad te dice cada canción.", small: true))
+        v.append(row([button("Usar el enlace de estación que copiaste") { [weak self] in
+            let s = NSPasteboard.general.string(forType: .string) ?? ""
+            if let id = Music.stationID(fromLink: s) { Music.useStationLink(id); p.say("📻 listo", 1.5) }
+            else { p.say("copia un enlace de estación de Apple Music", 3) }
+            self?.render()
+        }]))
+        v.append(para("En Música, abre cualquier estación, Compartir → Copiar enlace, y toca el botón.", small: true))
+        let liked = Music.likes.count
+        v.append(para(liked == 0 ? "Me gusta: todavía no guardas ninguna. Con la radio sonando, Música → Me gusta esta."
+                                 : "Me gusta: \(liked) canción(es) guardada(s). Se ven y se borran en Privacidad.", small: true))
 
         v.append(heading("En el menú"))
         v.append(para("«No molestar» está en el menú, en la burbuja Clad, porque se prende y se apaga en el momento. "

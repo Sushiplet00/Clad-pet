@@ -72,6 +72,10 @@ enum Privacy {
                    what: "Para deshacer: cuenta, carpeta de origen y de destino, remitente y asunto de cada correo que moví.",
                    eraseWarning: "Ya no vas a poder deshacer los correos que moví (siguen donde están).",
                    erase: { _ = try? fm.removeItem(at: MailOrganize.logURL) }),
+            Stored(title: "Canciones que te gustaron", url: Music.likesURL,
+                   what: "Título y artista de cada canción que guardaste con «Me gusta esta». Solo las que tú elegiste; lo demás que suena no se anota.",
+                   eraseWarning: "Pierdes la lista de canciones que te gustaron.",
+                   erase: { _ = try? fm.removeItem(at: Music.likesURL) }),
             Stored(title: "Eventos que agregué", url: Agenda.logURL,
                    what: "Para deshacer: título y hora de cada evento que agregué al Calendario.",
                    eraseWarning: "Ya no vas a poder deshacer esos eventos (siguen en tu Calendario).",
@@ -335,7 +339,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             + "• Buscar por contenido: tu pregunta. Buscar en Notas: tu pregunta y hasta 8 notas recortadas.\n"
             + "• Resumen del día: títulos de eventos y recordatorios, remitente, asunto y un trozo de cada correo, y las notas modificadas.\n"
             + "• Ordenar correos: remitente, asunto y fecha.  • Agenda: tus eventos y recordatorios de la semana.\n"
-            + "• Música: los nombres de tus playlists y la canción que suena.  • Dictado: el texto, si pides ordenarlo o resumirlo (el audio nunca).\n"
+            + "• Música: los nombres de tus playlists y la canción que suena (con la radio, para que Clad la comente).  • Dictado: el texto, si pides ordenarlo o resumirlo (el audio nunca).\n"
             + "• 💡 revisar: el párrafo que estabas escribiendo, solo si aceptas.\n"
             + "Nunca salen: el contenido de tus archivos, tus fotos (tampoco tus ejemplos: se comparan en este Mac), el audio, "
             + "tus carpetas frecuentes ni tus reglas.", small: true))
