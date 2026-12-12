@@ -40,6 +40,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var actionButtons: [PixelButton] = []
     var lastAsked = ""                        // lo último que escribiste: se ve en la nube mientras piensa
     var thinkingShown = false
+    var laidOutLength = -1                    // largo del texto la última vez: solo se baja al final si llegó texto nuevo
     var watch: Timer?
 
     init(pet: Pet) {
@@ -116,7 +117,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     /// Punta de la cola: justo sobre la cabeza de Clad
     var anchor: CGPoint {
-        let head = 12 * U - (pet.sitting ? 2 * U : 0) + (pet.sleepMode ? 4 * U : 0)
+        let head = 12 * U + (pet.sleepMode ? 4 * U : 0)      // fijo: si se sienta, el globo no salta
         return CGPoint(x: pet.center.x, y: pet.center.y + head + 2)
     }
 
@@ -166,8 +167,13 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             closeButton.frame = NSRect(x: left + inner - 16, y: y - 2, width: 18, height: 18)
             y += 14 + b.margin - 2
             h = (y / PixelBalloon.p).rounded(.up) * PixelBalloon.p
-            if used > textH { textView.scrollToEndOfDocument(nil) }
-            else { scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView) }
+            // Solo cuando llegó texto nuevo: si no, respeta dónde dejaste el scroll (antes cada paso de Clad lo reseteaba)
+            let length = textView.textStorage?.length ?? 0
+            if length != laidOutLength {
+                laidOutLength = length
+                if used > textH { textView.scrollToEndOfDocument(nil) }
+                else { scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView) }
+            }
         }
         let a = anchor
         let screen = (NSScreen.screens.first { $0.frame.contains(a) } ?? NSScreen.main!).visibleFrame
@@ -180,10 +186,18 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         balloon.needsDisplay = true
     }
 
-    /// Clad se movió: el globo lo sigue
+    /// Clad se movió (lo arrastraste): el globo lo sigue. Solo se corre; no vuelve a medir ni toca el scroll.
     func follow() {
         let a = anchor
-        if abs(a.x - panel.frame.minX - balloon.tailX) > 0.5 || abs(a.y - panel.frame.minY) > 0.5 { relayout() }
+        guard abs(a.x - panel.frame.minX - balloon.tailX) > 0.5 || abs(a.y - panel.frame.minY) > 0.5 else { return }
+        let w = panel.frame.width, h = panel.frame.height
+        let screen = (NSScreen.screens.first { $0.frame.contains(a) } ?? NSScreen.main!).visibleFrame
+        let x = min(max(a.x - 44, screen.minX + 4), screen.maxX - w - 4).rounded()
+        var y = a.y
+        if y + h > screen.maxY { y = screen.maxY - h }
+        balloon.tailX = a.x - x
+        panel.setFrameOrigin(NSPoint(x: x, y: y.rounded()))
+        balloon.needsDisplay = true
     }
 
     /// Botones de la ficha: "No" y el verbo de lo que hará. Escribir sí o no sigue sirviendo.
@@ -1015,6 +1029,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         sessionID = UUID().uuidString.lowercased()
         started = false
         textView.string = ""
+        laidOutLength = -1
         lastAsked = ""
         pendingOffload = nil; pendingCache = nil; pendingOrganize = nil; pendingMail = nil; pendingAgenda = nil; pendingConfirm = nil
         input.placeholderString = "Pregúntale algo"

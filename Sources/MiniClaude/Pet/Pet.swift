@@ -583,6 +583,7 @@ final class Pet: NSView {
         if djMode && mood != .held && mood != .clean && !thinking { goal = nil; sitting = true; djTick(now) }   // en su tornamesa
         if catching { goal = nil; sitting = false }    // se queda quieto con los brazos arriba para recibirlo
         if menuOpen { goal = nil }                     // quieto mientras eliges una opción del menú
+        if chat.panel.isVisible && mood != .held { goal = nil }   // quieto mientras el chat está abierto (el globo sale de él)
         if camera && now - cameraStart > 0.9 && now - cameraStart < 1.0 { say("¡click!", 1.2) }
         walking = false
         if let g = goal {
