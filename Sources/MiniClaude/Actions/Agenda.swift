@@ -455,7 +455,7 @@ extension Pet {
             if !r.saved.isEmpty { Agenda.push(r.saved) }
             var msg = "📅 Listo: agregué \(r.saved.count) evento(s) a «\(Agenda.calendarName)»."
             if r.failed > 0 { msg += " \(r.failed) no se pudieron guardar." }
-            if !r.saved.isEmpty { msg += "\nPara quitarlos: clic derecho → Mi día → Deshacer calendario (o \"deshaz lo del calendario\")." }
+            if !r.saved.isEmpty { msg += "\nPara quitarlos: clic derecho → Clad → Lo último que hice (o \"deshaz lo del calendario\")." }
             return msg
         }, done: done)
     }

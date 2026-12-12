@@ -62,7 +62,7 @@ enum Privacy {
                    eraseWarning: "Clad deja de saber tu nombre, tus carpetas y lo demás que le contaste.",
                    erase: { _ = Profile.erase() }),
             Stored(title: "Tus reglas para ordenar", url: Rules.url,
-                   what: "Lo que escribiste en reglas.txt. Se edita en Archivos → Organizar → Reglas y carpetas.",
+                   what: "Lo que escribiste en reglas.txt. Se edita en Ajustes → Archivos → Reglas y carpetas.",
                    eraseWarning: nil, erase: nil),
             Stored(title: "Lo último que hice", url: History.url,
                    what: "De dónde a dónde moví, pinté o mandé a la papelera cada archivo (rutas y nombres, nunca lo de adentro). Sirve para deshacer.",
@@ -128,16 +128,27 @@ final class SettingsDropRow: NSStackView {
 final class SettingsWindow: NSObject, NSWindowDelegate {
     static let shared = SettingsWindow()
 
+    /// La configuración vive acá, no en el radial (regla de Chris: radial para acciones, ventana para ajustes)
     enum Section: String, CaseIterable {
+        case general = "General"
+        case appearance = "Apariencia"
+        case ai = "IA"
+        case files = "Archivos"
         case taught = "Lo que me enseñaste"
+        case profile = "Sobre ti"
         case privacy = "Privacidad"
     }
 
     let panel: NSPanel
     let sidebar = NSStackView()
     let scroll = NSScrollView()
-    var current: Section = .privacy
+    var current: Section = .general
     weak var pet: Pet?
+    /// Destinos de los controles de la página (NSControl no retiene su target); se vacía en cada render
+    var boxes: [SettingsAction] = []
+    /// Clad en vivo en Apariencia: se redibuja solo mientras esa página está a la vista
+    var preview: LivePetView?
+    var previewTimer: Timer?
 
     override init() {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 600),
@@ -180,7 +191,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor)])
     }
 
-    func show(pet: Pet, section: Section = .privacy) {
+    func show(pet: Pet, section: Section = .general) {
         self.pet = pet
         current = section
         render()
@@ -206,9 +217,16 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             b.widthAnchor.constraint(equalTo: sidebar.widthAnchor, constant: -20).isActive = true
         }
 
+        boxes = []
+        previewTimer?.invalidate(); previewTimer = nil; preview = nil
         let views: [NSView]
         switch current {
+        case .general: views = generalPage()
+        case .appearance: views = appearancePage()
+        case .ai: views = aiPage()
+        case .files: views = filesPage()
         case .taught: views = taughtPage()
+        case .profile: views = profilePage()
         case .privacy: views = privacyPage()
         }
         let stack = NSStackView(views: views)
@@ -392,9 +410,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     func taughtPage() -> [NSView] {
         var v: [NSView] = [title("Lo que me enseñaste")]
-        v.append(para("Crea una categoría, dale unos ejemplos (arrástralos o elígelos) y dime a qué carpeta va. Después, en "
-            + "Archivos → Organizar → una carpeta → Imágenes con lo que me enseñaste, comparo cada imagen suelta con tus ejemplos y "
-            + "te muestro el plan. Nada se mueve sin tu sí y todo se puede deshacer."))
+        v.append(para("Crea una categoría, dale unos ejemplos (arrástralos o elígelos) y dime a qué carpeta va. Para usarlo, elige "
+            + "«Imágenes con lo que me enseñaste» en Archivos (aquí al lado) y después Archivos → Ordenar en el menú, o pídemelo en el chat: "
+            + "«ordena las fotos con lo que te enseñé». Comparo cada imagen suelta con tus ejemplos y te muestro el plan. Nada se mueve sin tu sí y todo se puede deshacer."))
         v.append(para("Lo comparo con la visión de Apple, en este Mac: tus fotos no salen. Funciona bien con cosas que se ven bastante "
             + "distintas: capturas de pantalla, documentos y recibos, fotos de una pantalla, paisajes, comida. Con cosas parecidas entre sí "
             + "(dos personas, dos mascotas del mismo color) me voy a equivocar; lo que no se parece claramente a una sola categoría lo dejo "
@@ -511,5 +529,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    func windowWillClose(_ notification: Notification) { pet?.updateBubble() }
+    func windowWillClose(_ notification: Notification) {
+        previewTimer?.invalidate(); previewTimer = nil
+        pet?.updateBubble()
+    }
 }

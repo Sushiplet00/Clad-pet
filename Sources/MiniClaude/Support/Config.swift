@@ -28,7 +28,7 @@ enum ModelPrefs {
     static var title: String { (sonnet ? "Sonnet" : "Haiku") + " · " + effortLabel.lowercased() }
 }
 
-/// Interruptor de la IA (clic derecho → Ajustes → IA). Apagado, todo funciona con reglas locales.
+/// Interruptor de la IA (clic derecho → Clad → Ajustes → IA). Apagado, todo funciona con reglas locales.
 var aiEnabled: Bool {
     get { UserDefaults.standard.object(forKey: "aiEnabled") as? Bool ?? true }
     set { UserDefaults.standard.set(newValue, forKey: "aiEnabled") }

@@ -444,8 +444,8 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if let o = Organize.parse(q) {
             guard let root = o.root else {
                 append("Clad", Organize.roots.isEmpty
-                       ? "No tienes carpetas vigiladas, así que no organizo nada. Agrégalas en clic derecho → Archivos → Organizar → Reglas y carpetas."
-                       : "Esa carpeta no está entre tus carpetas vigiladas (\(Unused.rootNames)), así que no muevo nada ahí. Puedes agregarla en clic derecho → Archivos → Organizar → Reglas y carpetas.",
+                       ? "No tienes carpetas vigiladas, así que no organizo nada. Agrégalas en clic derecho → Clad → Ajustes → Archivos."
+                       : "Esa carpeta no está entre tus carpetas vigiladas (\(Unused.rootNames)), así que no muevo nada ahí. Puedes agregarla en clic derecho → Clad → Ajustes → Archivos.",
                        orange)
                 return
             }
@@ -538,7 +538,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         if !AI.isClaude {
             // IA gratis en el Mac: pregunta suelta, sin memoria de la conversación (solo con Claude Code se le manda lo hablado, desde la memoria de Clad)
-            guard AI.ready else { append("Clad", "Falta configurar \(AI.provider.title): clic derecho → Ajustes → IA.", orange); return }
+            guard AI.ready else { append("Clad", "Falta configurar \(AI.provider.title): clic derecho → Clad → Ajustes → IA.", orange); return }
             input.isEnabled = false; pet.thinking = true; lastQuestion = q
             AI.ask(q, system: systemPrompt) { [weak self] ok, text in
                 guard let self = self else { return }
@@ -846,7 +846,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             pet.rulesFromMenu(); return
         }
         guard let first = Organize.roots.first else {
-            append("Clad", "No tienes carpetas vigiladas, así que no muevo nada. Agrégalas en Archivos → Organizar → Reglas y carpetas.", orange); return
+            append("Clad", "No tienes carpetas vigiladas, así que no muevo nada. Agrégalas en Ajustes → Archivos.", orange); return
         }
         let files = Organize.roots.flatMap { Organize.looseFiles(in: $0.url) }
         let groups = Rules.split(files).groups
@@ -949,7 +949,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         input.isEnabled = false
         pet.thinking = true
         guard !Unused.roots.isEmpty else {
-            append("Clad", "No tienes carpetas vigiladas, así que no reviso nada. Agrégalas en Archivos → Organizar → Reglas y carpetas.", orange); return
+            append("Clad", "No tienes carpetas vigiladas, así que no reviso nada. Agrégalas en Ajustes → Archivos.", orange); return
         }
         append("Clad", "Busco en \(Unused.rootNames) lo que no abres hace más de \(Unused.days) días…", orange)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -1019,7 +1019,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         guard !offeredFallback else { return true }
         offeredFallback = true
         guard let alt = AI.freeAlternative else {
-            append("Clad", "Mientras tanto hago lo concreto sin IA. Hay opciones gratis en clic derecho → Ajustes → IA (modelo de Apple u Ollama).", orange)
+            append("Clad", "Mientras tanto hago lo concreto sin IA. Hay opciones gratis en clic derecho → Clad → Ajustes → IA (modelo de Apple u Ollama).", orange)
             return true
         }
         confirm("¿Cambio a \(alt.title)? Es gratis y no sale de tu Mac, pero entiende y sabe menos que Claude. "
