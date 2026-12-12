@@ -4,7 +4,6 @@ import Cocoa
 
 enum Paint {
     static let key = "com.apple.metadata:_kMDItemUserTags"
-    static var logURL: URL { Tidy.logURL.deletingLastPathComponent().appendingPathComponent("ultimo-color.json") }
     /// Tipo de contenido → (nombre de la etiqueta, número de color del Finder, color para la animación)
     static let palette: [String: (name: String, index: Int, color: NSColor)] = [
         "Imágenes":    ("Verde", 2, NSColor(srgbRed: 0.35, green: 0.75, blue: 0.35, alpha: 1)),
@@ -76,19 +75,12 @@ enum Paint {
         return Change(path: p, old: old)
     }
 
-    static func saveLog(_ changes: [Change]) {
-        if let data = try? JSONEncoder().encode(changes) { try? data.write(to: logURL) }
-    }
-
-    static var canUndo: Bool { FileManager.default.fileExists(atPath: logURL.path) }
+    static var canUndo: Bool { History.canUndo([.paint]) }
 
     /// Deja cada carpeta con las etiquetas que tenía antes
-    static func undo() -> Int {
-        guard let data = try? Data(contentsOf: logURL),
-              let changes = try? JSONDecoder().decode([Change].self, from: data) else { return 0 }
+    static func revert(_ changes: [Change]) -> Int {
         var n = 0
         for c in changes where FileManager.default.fileExists(atPath: c.path) { writeRaw(c.path, c.old); n += 1 }
-        try? FileManager.default.removeItem(at: logURL)
         return n
     }
 }

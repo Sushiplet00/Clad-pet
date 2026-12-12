@@ -50,10 +50,10 @@ enum FileSearch {
             guard !seen.contains(p), FileManager.default.fileExists(atPath: p) else { return }
             seen.insert(p); hits.append(Hit(url: URL(fileURLWithPath: p), note: note))
         }
-        // 1. Lo que Mini Claude movió al ordenar el escritorio
-        if let data = try? Data(contentsOf: Tidy.logURL), let moves = try? JSONDecoder().decode([Move].self, from: data) {
-            for m in moves where matches(URL(fileURLWithPath: m.from).lastPathComponent) {
-                add(URL(fileURLWithPath: m.to), "lo moví ahí cuando ordené el escritorio")
+        // 1. Lo que Mini Claude movió al ordenar u organizar (y no se ha deshecho)
+        for e in History.entries.reversed() where !e.undone && e.kind != .paint && e.kind != .sd && e.kind != .trash {
+            for m in e.moves where matches(URL(fileURLWithPath: m.from).lastPathComponent) {
+                add(URL(fileURLWithPath: m.to), "lo moví ahí: " + e.title.prefix(1).lowercased() + String(e.title.dropFirst()))
             }
         }
         // 2. El escritorio y las carpetas que dijiste que usas seguido ("Sobre ti"), a fondo

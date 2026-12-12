@@ -84,7 +84,7 @@ final class Pet: NSView {
     var paintColor = orange                        // color que lleva el pincel
     var workQueue: [() -> Void] = []               // un paso por archivo o carpeta, mientras barre o pinta
     var onWorkFinished: ((CFTimeInterval) -> Void)?
-    var tidyDone: [Move] = [], tidyFailed = 0
+    var tidyDone: [Move] = [], tidyFailed = 0, tidyCreated = Set<String>(), tidyWhere = ""
     var painted: [Paint.Change] = [], paintedNames: [String] = []
     var nextTidyStep: CFTimeInterval = 0, tidyUntil: CFTimeInterval = 0, tidyInterval = 0.2
     var tidyOrigin = CGPoint.zero, sweepDir: CGFloat = 1
@@ -98,13 +98,16 @@ final class Pet: NSView {
         let where_ = folders.map { $0.count == 1 ? "\"\($0[0].lastPathComponent)\"" : "esas carpetas" } ?? "tu escritorio"
         do {
             if let fs = folders { for f in fs { moves += try Tidy.plan(in: f) } } else { moves = try Tidy.plan() }
+        } catch let e as Watched.NotWatched {
+            say("🙅", 1.5); done(e.localizedDescription); return
         } catch {
             say("?", 1.5); done("No pude leer \(where_): \(error.localizedDescription)"); return
         }
         if moves.isEmpty { say("✨", 1.5); done("\(where_.prefix(1).uppercased() + where_.dropFirst()) ya está ordenado ✨ (no hay archivos sueltos)."); return }
-        tidyDone = []; tidyFailed = 0
+        tidyDone = []; tidyFailed = 0; tidyCreated = []
+        tidyWhere = folders.map { $0.count == 1 ? Watched.name($0[0]) : "\($0.count) carpetas" } ?? Watched.name(Tidy.desktop)
         workQueue = moves.map { m in { [unowned self] in
-            if Tidy.perform(m) { self.tidyDone.append(m) } else { self.tidyFailed += 1 }
+            if Tidy.perform(m, created: &self.tidyCreated) { self.tidyDone.append(m) } else { self.tidyFailed += 1 }
         } }
         onWorkFinished = { [unowned self] now in self.finishTidy(now) }
         startWork(.broom, steps: moves.count)
@@ -145,10 +148,12 @@ final class Pet: NSView {
             }
         } }
         onWorkFinished = { [unowned self] now in
-            Paint.saveLog(self.painted)
+            if !self.painted.isEmpty {
+                History.add(HistoryEntry(kind: .paint, title: "Pinté \(self.painted.count) carpeta(s) del Escritorio", tags: self.painted))
+            }
             var msg = "¡Listo! Pinté \(self.painted.count) carpeta(s):\n" + self.paintedNames.map { "• " + $0 }.joined(separator: "\n")
             if plan.skipped > 0 { msg += "\n\(plan.skipped) carpeta(s) tienen cosas muy mezcladas y las dejé sin color." }
-            msg += "\nPara quitarlos: clic derecho → Archivos → Deshacer → Quitar colores (o escríbeme \"quita los colores de las carpetas\")."
+            msg += "\nPara quitarlos: clic derecho → Archivos → Lo último que hice (o escríbeme \"quita los colores de las carpetas\")."
             self.mood = .happy; self.until = now + 1.5; self.hopV = 5; self.say("✨", 2)
             done(msg)
         }
@@ -184,16 +189,27 @@ final class Pet: NSView {
         if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
         guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
         let total = plan.items.count
+        // La fila del historial se crea antes y se completa archivo por archivo: si algo se corta a la mitad,
+        // igual queda anotado qué archivos ya están en la tarjeta y de dónde venían
+        let entry = HistoryEntry(kind: .sd, title: "Mandé archivos pesados a \"\(plan.cardName)\"")
+        History.add(entry)
         startBackground(.box, "📦", work: {
             var moved: [Move] = [], failed: [String] = [], bytes: Int64 = 0
             for (n, i) in plan.items.enumerated() {
                 DispatchQueue.main.async { self.say("📦 \(n + 1)/\(total)", 30) }
-                if let m = Offload.move(i, card: plan.card) { moved.append(m); bytes += i.size; Offload.saveLog([m]) }
+                if let m = Offload.move(i, card: plan.card) {
+                    moved.append(m); bytes += i.size
+                    let count = moved.count
+                    DispatchQueue.main.sync {
+                        History.update(entry.id) { $0.moves.append(m); $0.title = "Mandé \(count) archivo(s) a \"\(plan.cardName)\"" }
+                    }
+                }
                 else { failed.append(i.url.lastPathComponent) }
             }
+            if moved.isEmpty { DispatchQueue.main.sync { History.save(History.entries.filter { $0.id != entry.id }) } }
             var msg = "¡Listo! Mandé \(moved.count) archivo(s) a \"\(plan.cardName)\" y liberé \(Offload.human(bytes)) en tu Mac.\nQuedaron en la carpeta \"Clad\" de la tarjeta, ordenados por la carpeta de donde venían."
             if !failed.isEmpty { msg += "\nNo pude mover \(failed.count) (los dejé donde estaban): " + failed.prefix(5).joined(separator: ", ") }
-            msg += "\nPara traerlos de vuelta (con la tarjeta conectada): clic derecho → Archivos → Deshacer → Traer de la SD."
+            msg += "\nPara traerlos de vuelta (con la tarjeta conectada): clic derecho → Archivos → Lo último que hice."
             return msg
         }, done: done)
     }
@@ -213,40 +229,88 @@ final class Pet: NSView {
     func startOffloadUndo(done: @escaping (String) -> Void) {
         if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
         guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
-        guard Offload.canUndo else { done("No hay archivos míos en la tarjeta para traer de vuelta."); return }
+        let ids = History.entries.filter { $0.kind == .sd && !$0.undone }.map { $0.id }
+        guard !ids.isEmpty else { done("No hay archivos míos en la tarjeta para traer de vuelta."); return }
+        bringBackFromCard(ids, done: done)
+    }
+
+    /// Trae de la tarjeta lo de esas filas del historial, en segundo plano con la caja
+    func bringBackFromCard(_ ids: [String], done: @escaping (String) -> Void) {
+        let batches = ids.compactMap { History.entry($0) }.map { ($0.id, $0.moves) }
         startBackground(.box, "📦", work: {
-            let r = Offload.undo { n in DispatchQueue.main.async { self.say("📦 \(n)", 30) } }
-            var msg = "Traje de vuelta \(r.ok) archivo(s) a su lugar."
-            if r.missing > 0 { msg += " \(r.missing) no los encontré en la tarjeta (¿está conectada?); lo intento de nuevo cuando me lo pidas." }
-            if r.failed > 0 { msg += " \(r.failed) no se pudieron copiar." }
+            var ok = 0, missing = 0, failed = 0
+            for (id, moves) in batches {
+                let base = ok
+                let r = Offload.bringBack(moves) { n in DispatchQueue.main.async { self.say("📦 \(base + n)", 30) } }
+                ok += r.ok; missing += r.missing; failed += r.failed
+                DispatchQueue.main.sync {
+                    History.update(id) { e in
+                        if r.left.isEmpty { e.undoneAt = Date(); e.note = nil }
+                        else { e.moves = r.left; e.note = "Faltan \(r.left.count) en la tarjeta" + (r.missing > 0 ? " (¿está conectada?)" : "") }
+                    }
+                }
+            }
+            var msg = "Traje de vuelta \(ok) archivo(s) a su lugar."
+            if missing > 0 { msg += " \(missing) no los encontré en la tarjeta (¿está conectada?); lo intento de nuevo cuando me lo pidas." }
+            if failed > 0 { msg += " \(failed) no se pudieron copiar enteros, así que siguen en la tarjeta." }
             return msg
         }, done: done)
     }
 
-    func undoPaint() -> String {
-        let n = Paint.undo()
-        say("↩️", 1.5); hopV = 4
-        return n > 0 ? "Les quité los colores a \(n) carpeta(s); quedaron con las etiquetas que tenían antes."
-                     : "No hay colores míos que quitar."
+    /// Deshace una fila de "Lo último que hice". Lo de la tarjeta va en segundo plano; lo demás es al tiro.
+    func undoHistory(_ id: String, done: @escaping (String) -> Void) {
+        guard let e = History.entry(id), !e.undone else { done("Eso ya está deshecho."); return }
+        if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
+        guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
+        switch e.kind {
+        case .sd:
+            bringBackFromCard([id], done: done)
+        case .paint:
+            let n = Paint.revert(e.tags)
+            History.update(id) { $0.undoneAt = Date() }
+            say("↩️", 1.5); hopV = 4
+            done(n > 0 ? "Les quité los colores a \(n) carpeta(s); quedaron con las etiquetas que tenían antes."
+                       : "Esas carpetas ya no están, así que no había colores que quitar.")
+        case .trash:
+            let r = History.revertMoves(e.moves, createdDirs: [])
+            History.finish(id, r)
+            say("↩️", 1.5); hopV = 4
+            done(History.message(r, verb: "Saqué de la papelera y devolví").replacingOccurrences(of: "no estaban donde los dejé", with: "no estaban en la papelera"))
+        case .tidy, .organize, .rules:
+            let r = History.revertMoves(e.moves, createdDirs: e.createdDirs)
+            History.finish(id, r)
+            say("↩️", 1.5); hopV = 4
+            done(History.message(r))
+        }
     }
 
+    /// Lo más nuevo sin deshacer de esos tipos (para las frases del chat: "deshaz el orden del escritorio")
+    func undoLatest(_ kinds: Set<HistoryEntry.Kind>, none: String, done: @escaping (String) -> Void) {
+        guard let e = History.latest(kinds) else { done(none); return }
+        undoHistory(e.id) { msg in
+            let more = History.canUndo(kinds) ? " Todavía queda algo anterior para deshacer en Lo último que hice." : ""
+            done(msg + more)
+        }
+    }
+
+    func undoPaint(done: @escaping (String) -> Void) { undoLatest([.paint], none: "No hay colores míos que quitar.", done: done) }
+
     func finishTidy(_ now: CFTimeInterval) {
-        Tidy.saveLog(tidyDone)
-        let folders = Set(tidyDone.map { URL(fileURLWithPath: $0.to).deletingLastPathComponent().lastPathComponent })
+        if !tidyDone.isEmpty {
+            History.add(HistoryEntry(kind: .tidy, title: "Ordené \(tidyDone.count) archivo(s) de \(tidyWhere) por tipo",
+                                     moves: tidyDone, createdDirs: Array(tidyCreated)))
+        }
+        let folders = Set(tidyDone.map { FileSearch.pretty(URL(fileURLWithPath: $0.to).deletingLastPathComponent()) })
+        let ruled = tidyDone.filter(Tidy.byRule).count
         var msg = "¡Listo! Ordené \(tidyDone.count) archivo(s) en: \(folders.sorted().joined(separator: ", "))."
+        if ruled > 0 { msg += " \(ruled) siguieron tus reglas." }
         if tidyFailed > 0 { msg += " \(tidyFailed) no se pudieron mover." }
-        msg += "\nSi no te gusta: clic derecho → Archivos → Deshacer → Deshacer orden por tipo."
+        msg += "\nSi no te gusta: clic derecho → Archivos → Lo último que hice."
         mood = .happy; until = now + 1.5; hopV = 5; say("✨", 2)
         onTidyDone?(msg); onTidyDone = nil
     }
 
-    func undoTidy() -> String {
-        let r = Tidy.undo()
-        say("↩️", 1.5); hopV = 4
-        var msg = "Devolví \(r.ok) archivo(s) a su lugar."
-        if r.failed > 0 { msg += " \(r.failed) no se pudieron devolver (quizás los moviste o borraste)." }
-        return msg
-    }
+    func undoTidy(done: @escaping (String) -> Void) { undoLatest([.tidy], none: "No hay orden por tipo que deshacer.", done: done) }
 
     init(window: NSWindow, start: CGPoint) {
         win = window; center = start; target = start
@@ -630,7 +694,6 @@ final class Pet: NSView {
     // Arrastrar cosas hacia él
     var catching = false                           // estás arrastrando archivos por la pantalla
     var pressCount = 0, wasPressed = false
-    var lastTrashed: [(from: URL, to: URL)] = []
 
     // Modo DJ
     var djMode = false

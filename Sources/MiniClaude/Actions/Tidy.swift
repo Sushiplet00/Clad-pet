@@ -6,7 +6,6 @@ struct Move: Codable { let from: String; let to: String }
 
 enum Tidy {
     static var desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
-    static var logURL = supportDir.appendingPathComponent("ultimo-orden.json")
 
     static func category(_ url: URL) -> String {
         let name = url.lastPathComponent.lowercased()
@@ -24,8 +23,11 @@ enum Tidy {
     }
 
     /// Qué archivo va a qué carpeta. Las carpetas (y apps) que ya están en el escritorio no se tocan.
+    /// Primero tus reglas (reglas.txt); lo que no calza con ninguna va a su carpeta por tipo.
+    /// Solo en carpetas vigiladas: si no lo está, lanza Watched.NotWatched y no se mueve nada.
     static func plan(in root: URL? = nil) throws -> [Move] {
         let desktop = root ?? Tidy.desktop
+        guard Watched.contains(desktop) else { throw Watched.NotWatched(folder: desktop) }
         let fm = FileManager.default
         let items = try fm.contentsOfDirectory(at: desktop, includingPropertiesForKeys: [.isDirectoryKey],
                                                options: [.skipsHiddenFiles])
@@ -34,8 +36,14 @@ enum Tidy {
         for url in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { continue }
             if root != nil && Profile.categories.contains(url.deletingLastPathComponent().lastPathComponent) { continue }
-            let cat = category(url)
-            let folder = (root == nil ? Profile.destination(for: cat) : nil) ?? desktop.appendingPathComponent(cat)
+            let folder: URL
+            if let rule = Rules.rule(for: url) {
+                if Watched.norm(rule.dest) == Watched.norm(desktop) { continue }       // la regla dice que se queda aquí
+                folder = rule.dest
+            } else {
+                let cat = category(url)
+                folder = (root == nil ? Profile.destination(for: cat) : nil) ?? desktop.appendingPathComponent(cat)
+            }
             var dest = folder.appendingPathComponent(url.lastPathComponent)
             var n = 2
             while fm.fileExists(atPath: dest.path) || reserved.contains(dest.path) {   // nunca pisa un archivo
@@ -49,40 +57,34 @@ enum Tidy {
         return moves
     }
 
-    static func perform(_ m: Move) -> Bool {
+    /// Mueve uno. Revisa justo antes: carpeta vigilada (o destino tuyo), el original sigue ahí y el destino está libre.
+    /// Las carpetas que crea quedan en `created` para borrarlas al deshacer si quedan vacías.
+    static func perform(_ m: Move, created: inout Set<String>) -> Bool {
         let fm = FileManager.default
-        try? fm.createDirectory(at: URL(fileURLWithPath: m.to).deletingLastPathComponent(),
-                                withIntermediateDirectories: true)
+        guard Watched.allows(m), fm.fileExists(atPath: m.from), !fm.fileExists(atPath: m.to) else { return false }
+        var dir = URL(fileURLWithPath: m.to).deletingLastPathComponent()
+        var missing: [String] = []
+        while !fm.fileExists(atPath: dir.path) && dir.path != "/" { missing.append(dir.path); dir = dir.deletingLastPathComponent() }
+        if !missing.isEmpty {
+            guard (try? fm.createDirectory(at: URL(fileURLWithPath: m.to).deletingLastPathComponent(),
+                                           withIntermediateDirectories: true)) != nil else { return false }
+            created.formUnion(missing)
+        }
         return (try? fm.moveItem(atPath: m.from, toPath: m.to)) != nil
     }
 
-    static func saveLog(_ done: [Move]) {
-        if let data = try? JSONEncoder().encode(done) { try? data.write(to: logURL) }
-    }
-
-    static var canUndo: Bool { FileManager.default.fileExists(atPath: logURL.path) }
-
-    /// Devuelve cada archivo a su lugar y borra las carpetas que quedaron vacías.
-    static func undo() -> (ok: Int, failed: Int) {
-        let fm = FileManager.default
-        guard let data = try? Data(contentsOf: logURL),
-              let moves = try? JSONDecoder().decode([Move].self, from: data) else { return (0, 0) }
-        var ok = 0, failed = 0
-        for m in moves.reversed() {
-            if fm.fileExists(atPath: m.to) && !fm.fileExists(atPath: m.from),
-               (try? fm.moveItem(atPath: m.to, toPath: m.from)) != nil { ok += 1 } else { failed += 1 }
-        }
-        // Solo las carpetas por tipo que creó el orden, al lado de donde estaban los archivos. Nunca una carpeta
-        // que elegiste como destino en "Sobre ti" (por ejemplo ~/Pictures), aunque quede vacía.
-        let created = Set(moves.compactMap { m -> String? in
+    /// Para los registros viejos (antes no se anotaba qué carpetas creó): las carpetas por tipo al lado de los originales.
+    /// Nunca una carpeta que elegiste como destino en "Sobre ti" (por ejemplo ~/Pictures).
+    static func guessCreated(_ moves: [Move]) -> [String] {
+        Array(Set(moves.compactMap { m -> String? in
             let dir = URL(fileURLWithPath: m.to).deletingLastPathComponent()
             return dir.deletingLastPathComponent().path == URL(fileURLWithPath: m.from).deletingLastPathComponent().path ? dir.path : nil
-        })
-        for dir in created {
-            let rest = (try? fm.contentsOfDirectory(atPath: dir))?.filter { $0 != ".DS_Store" } ?? ["?"]
-            if rest.isEmpty { try? fm.removeItem(atPath: dir) }
-        }
-        try? fm.removeItem(at: logURL)
-        return (ok, failed)
+        }))
+    }
+
+    /// ¿Este movimiento fue por una de tus reglas?
+    static func byRule(_ m: Move) -> Bool {
+        let dir = Watched.norm(URL(fileURLWithPath: m.to).deletingLastPathComponent())
+        return Rules.current.rules.contains { Watched.inside(dir, Watched.norm($0.dest)) }
     }
 }

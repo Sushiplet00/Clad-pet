@@ -4,18 +4,17 @@ import Cocoa
 // Arma un plan, lo muestra, espera un "sí" y recién ahí mueve. Cada vez queda en una pila para deshacer.
 
 enum Organize {
-    enum Mode { case project, date }
-    struct Group { let name: String; let files: [URL] }
+    enum Mode { case project, date, rules }
+    /// dest: carpeta fija (la de una regla tuya). nil = una carpeta nueva con `name` dentro de la carpeta que se organiza
+    struct Group { let name: String; let files: [URL]; var dest: URL? = nil }
     struct Plan { let root: URL; let rootName: String; let groups: [Group]; let byAI: Bool; let mode: Mode }
-    struct Batch: Codable { let moves: [Move]; let createdDirs: [String] }
 
     static var rootsOverride: [(name: String, url: URL)]?      // solo para pruebas
+    /// Las carpetas vigiladas (por defecto Escritorio y Descargas): fuera de ellas no se organiza nada
     static var roots: [(name: String, url: URL)] {
         if let r = rootsOverride { return r }
-        let h = FileManager.default.homeDirectoryForCurrentUser
-        return [("Escritorio", Tidy.desktop), ("Descargas", h.appendingPathComponent("Downloads"))]
+        return Watched.folders.map { (Watched.name($0), $0) }
     }
-    static var logURL: URL { supportDir.appendingPathComponent("organizar.json") }
     static let maxFiles = 300
 
     /// Archivos sueltos (no carpetas, no ocultos), los más nuevos primero
@@ -124,7 +123,7 @@ enum Organize {
         let fm = FileManager.default
         var reserved = Set<String>(), out: [Move] = []
         for g in plan.groups {
-            let dir = plan.root.appendingPathComponent(g.name)
+            let dir = g.dest ?? plan.root.appendingPathComponent(g.name)
             for f in g.files {
                 var dest = dir.appendingPathComponent(f.lastPathComponent)
                 var n = 2
@@ -139,62 +138,34 @@ enum Organize {
         return out
     }
 
-    /// Vuelve a comprobar justo antes de mover: el original sigue ahí y el destino está libre
-    static func perform(_ m: Move, created: inout Set<String>) -> Bool {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: m.from), !fm.fileExists(atPath: m.to) else { return false }
-        let dir = URL(fileURLWithPath: m.to).deletingLastPathComponent()
-        if !fm.fileExists(atPath: dir.path) {
-            guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return false }
-            created.insert(dir.path)
-        }
-        return (try? fm.moveItem(atPath: m.from, toPath: m.to)) != nil
-    }
-
-    // MARK: Pila para deshacer (se puede deshacer varias veces)
-
-    static func loadStack() -> [Batch] {
-        guard let d = try? Data(contentsOf: logURL) else { return [] }
-        return (try? JSONDecoder().decode([Batch].self, from: d)) ?? []
-    }
-
-    static func push(_ b: Batch) {
-        var s = loadStack(); s.append(b)
-        if let d = try? JSONEncoder().encode(s) { try? d.write(to: logURL) }
-    }
-
-    static var canUndo: Bool { !loadStack().isEmpty }
-
-    /// Deshace la última organización: devuelve los archivos y borra las carpetas que creó si quedaron vacías
-    static func undoLast() -> (ok: Int, failed: Int)? {
-        var s = loadStack()
-        guard let b = s.popLast() else { return nil }
-        let fm = FileManager.default
-        var ok = 0, failed = 0
-        for m in b.moves.reversed() {
-            if fm.fileExists(atPath: m.to) && !fm.fileExists(atPath: m.from),
-               (try? fm.moveItem(atPath: m.to, toPath: m.from)) != nil { ok += 1 } else { failed += 1 }
-        }
-        for dir in b.createdDirs {
-            let rest = (try? fm.contentsOfDirectory(atPath: dir))?.filter { $0 != ".DS_Store" } ?? ["?"]
-            if rest.isEmpty { try? fm.removeItem(atPath: dir) }
-        }
-        if s.isEmpty { try? fm.removeItem(at: logURL) }
-        else if let d = try? JSONEncoder().encode(s) { try? d.write(to: logURL) }
-        return (ok, failed)
-    }
+    /// Vuelve a comprobar justo antes de mover (carpeta vigilada, el original sigue ahí y el destino está libre)
+    static func perform(_ m: Move, created: inout Set<String>) -> Bool { Tidy.perform(m, created: &created) }
 
     // MARK: Pedido por chat
 
-    /// "organiza mis descargas por proyecto", "agrupa el escritorio por tema", "ordena descargas por fecha"
-    static func parse(_ q: String) -> (root: (name: String, url: URL), mode: Mode)? {
+    /// "organiza mis descargas por proyecto", "agrupa el escritorio por tema", "ordena descargas por fecha".
+    /// root nil = nombraste una carpeta que no está vigilada (o no hay ninguna vigilada)
+    static func parse(_ q: String) -> (root: (name: String, url: URL)?, mode: Mode)? {
         let f = FileSearch.fold(q)
         let verb = ["organiz", "agrupa", "ordena", "clasific", "acomoda"].contains { f.contains($0) }
         let byDate = f.contains("por fecha") || f.contains("por mes")
         let byProject = ["por proyecto", "por tema", "por cliente", "por evento", "agrupa", "clasific"].contains { f.contains($0) }
         guard verb && (byDate || byProject), !MailOrganize.isRequest(q) else { return nil }   // "organiza mis correos…" es de Mail
-        let root = f.contains("descarga") || f.contains("download") ? roots[1] : roots[0]
-        return (root, byDate ? .date : .project)
+        return (root(named: f), byDate ? .date : .project)
+    }
+
+    /// La carpeta vigilada que nombraste ("descargas" o "downloads"). Si no nombraste ninguna, la primera vigilada.
+    static func root(named f: String) -> (name: String, url: URL)? {
+        if let r = roots.first(where: { f.contains(FileSearch.fold($0.name)) || f.contains(FileSearch.fold($0.url.lastPathComponent)) }) { return r }
+        let named = ["escritorio", "desktop", "descarga", "download", "documento", "pelicula", "imagenes", "musica"].contains { f.contains($0) }
+        return named ? nil : roots.first
+    }
+
+    /// "aplica mis reglas", "ordena con mis reglas", "usa mis reglas"
+    static func isRulesRequest(_ q: String) -> Bool {
+        let f = FileSearch.fold(q)
+        let words = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted))
+        return !words.isDisjoint(with: ["regla", "reglas"]) && ["aplica", "aplicar", "aplicame", "usa", "usar", "ordena", "ordenar", "organiza", "organizar", "segun", "sigue"].contains { words.contains($0) }
     }
 }
 
@@ -208,10 +179,17 @@ extension Pet {
         var doneMoves: [Move] = [], created = Set<String>(), failed = 0
         workQueue = moves.map { m in { if Organize.perform(m, created: &created) { doneMoves.append(m) } else { failed += 1 } } }
         onWorkFinished = { [unowned self] now in
-            if !doneMoves.isEmpty { Organize.push(.init(moves: doneMoves, createdDirs: Array(created))) }
-            var msg = "¡Listo! Organicé \(doneMoves.count) archivo(s) de \(plan.rootName) en \(plan.groups.count) carpeta(s)."
-            if failed > 0 { msg += " \(failed) ya no estaban o el destino estaba ocupado, así que los dejé." }
-            msg += "\nPara volver atrás: clic derecho → Archivos → Deshacer → Deshacer organización (se puede varias veces)."
+            let how = plan.mode == .rules ? "según tus reglas" : plan.mode == .date ? "por fecha" : "por proyecto"
+            if !doneMoves.isEmpty {
+                History.add(HistoryEntry(kind: plan.mode == .rules ? .rules : .organize,
+                                         title: plan.mode == .rules ? "Apliqué tus reglas a \(doneMoves.count) archivo(s)"
+                                                                    : "Organicé \(doneMoves.count) archivo(s) de \(plan.rootName) \(how)",
+                                         moves: doneMoves, createdDirs: Array(created)))
+            }
+            var msg = plan.mode == .rules ? "¡Listo! Moví \(doneMoves.count) archivo(s) según tus reglas."
+                                          : "¡Listo! Organicé \(doneMoves.count) archivo(s) de \(plan.rootName) en \(plan.groups.count) carpeta(s)."
+            if failed > 0 { msg += " \(failed) ya no estaban, el destino estaba ocupado o la carpeta no está vigilada, así que los dejé." }
+            msg += "\nPara volver atrás: clic derecho → Archivos → Lo último que hice."
             self.mood = .happy; self.until = now + 1.5; self.hopV = 5; self.say("✨", 2)
             done(msg)
         }

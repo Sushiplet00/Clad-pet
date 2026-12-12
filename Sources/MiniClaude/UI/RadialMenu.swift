@@ -360,33 +360,30 @@ final class RadialMenu: NSView {
         let hasClaude = ChatWindow.claudePath() != nil
 
         // Archivos
-        let undos: [RadialItem] = [
-            RadialItem(label: "Deshacer orden por tipo", icon: RadialIcons.broom, enabled: Tidy.canUndo && !busy,
-                       note: busy ? busyNote : (Tidy.canUndo ? nil : "No hay orden que deshacer"), action: { p.undoFromMenu() }),
-            RadialItem(label: "Deshacer organización", icon: RadialIcons.folder, enabled: Organize.canUndo && !busy,
-                       note: busy ? busyNote : (Organize.canUndo ? "Se puede varias veces" : "No hay organización que deshacer"),
-                       action: { p.organizeUndoFromMenu() }),
-            RadialItem(label: "Quitar colores", icon: RadialIcons.brush, enabled: Paint.canUndo && !busy,
-                       note: busy ? busyNote : (Paint.canUndo ? nil : "No hay colores míos"), action: { p.unpaintFromMenu() }),
-            RadialItem(label: "Traer de la SD", icon: RadialIcons.card, enabled: Offload.canUndo && !busy,
-                       note: busy ? busyNote : (Offload.canUndo ? "Con la tarjeta conectada" : "No hay archivos míos en la tarjeta"),
-                       action: { p.offloadUndoFromMenu() }),
-            RadialItem(label: p.lastTrashed.isEmpty ? "Sacar de la papelera" : "Sacar de la papelera (\(p.lastTrashed.count))",
-                       icon: RadialIcons.trash, enabled: !p.lastTrashed.isEmpty,
-                       note: p.lastTrashed.isEmpty ? "No he tirado nada a la papelera" : nil, action: { p.restoreTrash() })]
-        let canUndoAny = undos.contains { $0.enabled }
-        let undo = RadialItem(label: "Deshacer", icon: RadialIcons.undo, enabled: canUndoAny,
-                              note: canUndoAny ? nil : (busy ? busyNote : "No hay nada que deshacer"), children: undos)
+        let pending = History.pendingCount
+        let history = RadialItem(label: "Lo último que hice", icon: RadialIcons.undo,
+                                 note: pending > 0 ? "\(pending) cosa(s) que puedo deshacer, una por una" : "Todavía no he movido nada",
+                                 action: { p.historyFromMenu() })
 
-        func org(_ key: String, _ where_: String) -> [RadialItem] {
-            [RadialItem(label: "\(where_) por proyecto", icon: RadialIcons.folder, enabled: !busy, note: busyNote ?? "Con IA: por tema, solo con los nombres",
-                        action: { p.organizeFromMenu(key + "-p", title: "\(where_) por proyecto") }),
-             RadialItem(label: "\(where_) por fecha", text: "mes", enabled: !busy, note: busyNote ?? "Una carpeta por año y mes",
-                        action: { p.organizeFromMenu(key + "-d", title: "\(where_) por fecha") })]
+        // Organizar: una burbuja por carpeta vigilada, más tus reglas
+        let roots = Organize.roots
+        let ruleCount = Rules.current.rules.count
+        var orgItems: [RadialItem] = roots.map { r in
+            RadialItem(label: r.name, text: String(r.name.prefix(4)), children: [
+                RadialItem(label: "\(r.name) por proyecto", icon: RadialIcons.folder, enabled: !busy,
+                           note: busyNote ?? (ruleCount > 0 ? "Primero tus reglas; lo demás con IA, solo los nombres" : "Con IA: por tema, solo con los nombres"),
+                           action: { p.organizeFromMenu(r, mode: .project, title: "\(r.name.lowercased()) por proyecto") }),
+                RadialItem(label: "\(r.name) por fecha", text: "mes", enabled: !busy, note: busyNote ?? "Una carpeta por año y mes",
+                           action: { p.organizeFromMenu(r, mode: .date, title: "\(r.name.lowercased()) por fecha") })])
         }
-        let organize = RadialItem(label: "Organizar", icon: RadialIcons.folder, enabled: !busy, note: busyNote, children: [
-            RadialItem(label: "Escritorio", text: "Esc", children: org("desk", "Escritorio")),
-            RadialItem(label: "Descargas", text: "Desc", children: org("down", "Descargas"))])
+        orgItems.append(RadialItem(label: "Aplicar mis reglas", icon: RadialIcons.ruler, enabled: !busy && ruleCount > 0 && !roots.isEmpty,
+                                   note: busyNote ?? (ruleCount == 0 ? "Todavía no escribes reglas" : "\(ruleCount) regla(s); te muestro el plan antes"),
+                                   action: { p.applyRulesFromMenu() }))
+        orgItems.append(RadialItem(label: "Reglas y carpetas", icon: RadialIcons.paper,
+                                   note: roots.isEmpty ? "No vigilo ninguna carpeta" : "Vigilo: " + Unused.rootNames,
+                                   action: { p.rulesFromMenu() }))
+        let organize = RadialItem(label: "Organizar", icon: RadialIcons.folder, note: busyNote, children: orgItems)
+        let deskWatched = Watched.contains(Tidy.desktop)
 
         let custom = !Offload.presets.contains(Offload.threshold)
         let sizes = Offload.presets.map { v in
@@ -394,7 +391,9 @@ final class RadialMenu: NSView {
         } + [RadialItem(label: "Otro tamaño…", text: "…", note: custom ? "Ahora: \(Offload.human(Offload.threshold))" : nil,
                         on: custom, action: { p.customThreshold() })]
         let files = RadialItem(label: "Archivos", icon: RadialIcons.folder, children: [
-            RadialItem(label: "Ordenar escritorio por tipo", icon: RadialIcons.broom, enabled: !busy, note: busyNote, action: { p.tidyFromMenu() }),
+            RadialItem(label: "Ordenar escritorio por tipo", icon: RadialIcons.broom, enabled: !busy && deskWatched,
+                       note: busyNote ?? (deskWatched ? (ruleCount > 0 ? "Primero tus reglas" : nil) : "El Escritorio no está vigilado"),
+                       action: { p.tidyFromMenu() }),
             organize,
             RadialItem(label: "Colorear carpetas", icon: RadialIcons.brush, enabled: !busy, note: busyNote, action: { p.paintFromMenu() }),
             RadialItem(label: "Sugerir papelera", icon: RadialIcons.trash, enabled: !busy,
@@ -405,7 +404,7 @@ final class RadialMenu: NSView {
                 RadialItem(label: "Tamaño mínimo", icon: RadialIcons.ruler, note: "Ahora: más de \(Offload.human(Offload.threshold))",
                            children: sizes)]),
             RadialItem(label: "Limpiar caché", icon: RadialIcons.sparkle, enabled: !busy, note: busyNote, action: { p.cacheFromMenu() }),
-            undo])
+            history])
 
         // Texto copiado
         let write = RadialItem(label: "Texto", icon: RadialIcons.pencil, note: "Lo que tengas copiado", children: [
