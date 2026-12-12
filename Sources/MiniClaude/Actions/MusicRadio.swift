@@ -21,7 +21,9 @@ enum MusicRadio {
         var mine: Bool            // true = parecido a lo tuyo; false = distinta, para sorprenderte
     }
 
-    /// Radios en vivo de Apple Music (ids de los enlaces oficiales). Tu estación personal se pega como enlace en Ajustes
+    /// Radios en vivo de Apple Music (ids de los enlaces oficiales), iguales para todos.
+    /// La estación personal de cada usuario ("Estación de <nombre>") NO va aquí: es de su cuenta. Se agrega desde
+    /// Ajustes → General → Radio con "Agregar el enlace copiado como mío" y queda en UserDefaults "radioFuentes".
     static let builtIn: [Source] = [
         Source(name: "Apple Music Chill", link: "https://music.apple.com/us/station/ra.1740614260", spotify: false, mine: false),
         Source(name: "Apple Música Uno", link: "https://music.apple.com/us/station/ra.1740613864", spotify: false, mine: false),

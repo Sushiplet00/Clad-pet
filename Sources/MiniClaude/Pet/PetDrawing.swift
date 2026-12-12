@@ -3,7 +3,7 @@ import Cocoa
 extension Pet {
     // MARK: Dibujo (pixel art en una grilla de U puntos; ver Support/Appearance.swift)
     //
-    // Sprites según la hoja de Chris (2026-12-11). Grilla de 19 de ancho, el cuerpo centrado en la columna 9:
+    // Sprites según la hoja de sprites (2026-12-11). Grilla de 19 de ancho, el cuerpo centrado en la columna 9:
     //   cuerpo  x 5…13, y 3…11 (dormido, hasta y 10): cabeza y cintura del mismo ancho, ojos en x 7 y x 11, y 7…8
     //   banda   x 3…15, y 5…6: hombros (x 4 y x 14) y las manos en las puntas, recta, sin escalón (manos.diff, 2026-12-11)
     //   patas   x 7…8 y x 10…11: y 2 en tono oscuro, y 1 del color del cuerpo · sombra x 5…13, y 0

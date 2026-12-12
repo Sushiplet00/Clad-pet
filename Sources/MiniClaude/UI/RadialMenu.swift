@@ -375,7 +375,7 @@ final class RadialMenu: NSView {
 
     // MARK: Qué hay en cada burbuja (se arma de nuevo cada vez que se abre, con el estado del momento)
 
-    /// Regla de Chris (2026-12-12): el radial es solo para acciones de uno o dos clics. Seis burbujas, un solo nivel
+    /// Regla del proyecto (2026-12-12): el radial es solo para acciones de uno o dos clics. Seis burbujas, un solo nivel
     /// de abanico y como mucho 6 por abanico. La configuración vive en la ventana de Ajustes (SettingsWindow).
     func buildItems() -> [RadialItem] {
         let p = pet
