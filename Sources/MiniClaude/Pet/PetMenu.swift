@@ -275,6 +275,13 @@ extension Pet {
     @objc func unusedFromMenu() { openChat(); chat.proposeUnused() }
 
 
+    /// Estilo del menú radial y del chat. El chat abierto cambia al tiro; el menú, la próxima vez que se abre.
+    func setTheme(_ t: UITheme) {
+        UITheme.current = t
+        chat.applyTheme()
+        say(t == .glass ? "✨" : "▪︎", 1)
+    }
+
     /// Elegir quién responde (Ajustes → IA). nil = sin IA. Ollama pide elegir un modelo; si cancelas, no cambia nada.
     func chooseAI(_ choice: AIProvider?) {
         guard let c = choice else { aiEnabled = false; afterAIChange(); return }
