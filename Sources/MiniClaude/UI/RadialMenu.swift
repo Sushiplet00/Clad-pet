@@ -456,9 +456,13 @@ final class RadialMenu: NSView {
             RadialItem(label: "Pon algo para " + t.lowercased(), symbol: moodSymbols[t], text: String(t.prefix(5)).lowercased(), action: { p.moodFromMenu(t) })
         }
         let music = RadialItem(label: "Música", symbol: "music.note", icon: RadialIcons.music, note: "Con " + Music.preferred.label, children: [
-            RadialItem(label: "¿Qué suena?", symbol: "waveform", text: "♪?", action: { p.nowPlayingFromMenu() }),
-            RadialItem(label: p.djMode ? "Salir del modo DJ" : "Modo DJ", symbol: "headphones", icon: RadialIcons.headphones,
-                       note: p.djMode ? nil : "Pone la \(Music.stationName)", on: p.djMode, action: { p.djFromMenu() })] + moods)
+            // con la radio sonando, Clad ya dice cada canción: en vez de "¿Qué suena?", guardar la que te gusta
+            p.djMode ? RadialItem(label: "Me gusta esta", symbol: "heart", text: "♥", note: "Guarda título y artista; se ve en Ajustes → Privacidad",
+                                  action: { p.likeFromMenu() })
+                     : RadialItem(label: "¿Qué suena?", symbol: "waveform", text: "♪?", action: { p.nowPlayingFromMenu() }),
+            RadialItem(label: p.djMode ? "Apagar la radio" : "Radio", symbol: "radio", icon: RadialIcons.headphones,
+                       note: p.djMode ? Music.stationName : "\(Music.stationName), en Música (cámbiala en Ajustes)",
+                       on: p.djMode, action: { p.djFromMenu() })] + moods)
 
         // Clad: lo que es de él mismo. Ajustes abre la ventana; Lo último que hice es el único deshacer.
         let pending = History.pendingCount + (MailOrganize.canUndo ? 1 : 0) + (Agenda.canUndo ? 1 : 0)
