@@ -1,6 +1,7 @@
 # Estado actual (léelo primero)
 
 - El proyecto vive en `~/MiniClaude` (no en `~/Proyectos/MiniClaude`).
+- **Repositorio:** `github.com/Sushiplet00/Clad-pet` (privado, rama `main`). Sirve para que cada chat parta del estado actual: después de cada commit, subirlo. Git en la terminal no tiene credenciales; el push se hace con GitHub Desktop ("Push origin"). Este archivo es el resumen que lee el próximo chat: mantenerlo al día.
 - **No existe una "v2" todavía.** El código es el Mini Claude original, ya dividido en `Sources/MiniClaude/` (paso 1 hecho). No hay `Router`, `Intent` ni `Store` todavía: cada acción reconoce su pedido por palabras clave en `ChatWindow.send()` y guarda su propio registro de deshacer. Sonnet se usa solo para textos largos (paso 2) y el modo sin IA es el interruptor del menú.
 - Ya está empaquetado como app (parte del paso 5): `./build-app.sh` compila todo `Sources/`, arma el ícono, firma ad-hoc e instala `/Applications/MiniClaude.app` (bundle id `local.miniclaude`, `LSUIElement`). Tiene "Abrir al iniciar sesión" con `SMAppService`.
 - Los registros de deshacer ya están en `~/Library/Application Support/MiniClaude/`.
