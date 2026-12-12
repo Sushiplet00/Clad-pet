@@ -1,12 +1,17 @@
 import Cocoa
 
-// MARK: - Sugerir papelera: archivos de Escritorio y Descargas que no abres hace más de 90 días
+// MARK: - Sugerir papelera: archivos de tus carpetas vigiladas (Escritorio y Descargas por defecto) que no abres hace más de 90 días
 // Solo sugiere: muestra una lista con casillas y lo marcado va a la papelera (se puede recuperar). Nunca es automático.
 
 enum Unused {
     struct Item { let url: URL; let root: String; let size: Int64; let lastUsed: Date?; let added: Date?; var reason: String? }
 
     static var roots: [(name: String, url: URL)] { Organize.roots }
+    /// "Escritorio y Descargas"
+    static var rootNames: String {
+        let n = roots.map { $0.name }
+        return n.count <= 1 ? (n.first ?? "tus carpetas vigiladas") : n.dropLast().joined(separator: ", ") + " y " + n.last!
+    }
     static var days = 90
     static var now: () -> Date = { Date() }        // para pruebas
 
@@ -176,7 +181,7 @@ final class UnusedPanel: NSObject, NSWindowDelegate {
     @objc func changed() {
         let sel = selected
         let total = sel.reduce(Int64(0)) { $0 + $1.size }
-        header.stringValue = "Encontré \(items.count) archivo(s) en Escritorio y Descargas. Marca los que quieras mandar a la papelera " +
+        header.stringValue = "Encontré \(items.count) archivo(s) en \(Unused.rootNames). Marca los que quieras mandar a la papelera " +
             "(siempre se pueden recuperar desde ahí). Seleccionado: \(sel.count), \(Offload.human(total))."
         trashButton.title = sel.isEmpty ? "Mandar a la papelera" : "Mandar \(sel.count) a la papelera"
         trashButton.isEnabled = !sel.isEmpty

@@ -52,11 +52,24 @@ extension Pet {
         head.isEnabled = false
         menu.addItem(head)
         menu.addItem(.separator())
-        let folders = urls.filter { Dropped.isFolder($0) && !Dropped.isProtected($0) || $0.standardizedFileURL.path == Tidy.desktop.standardizedFileURL.path }
+        let candidates = urls.filter { Dropped.isFolder($0) && !Dropped.isProtected($0) || $0.standardizedFileURL.path == Tidy.desktop.standardizedFileURL.path }
+        let folders = candidates.filter { Watched.contains($0) }           // solo ordeno dentro de tus carpetas vigiladas
         let tidy = NSMenuItem(title: "Ordenar por tipo 🧹", action: #selector(dropTidy(_:)), keyEquivalent: "")
         tidy.target = self; tidy.representedObject = folders; tidy.isEnabled = !folders.isEmpty
-        if folders.isEmpty { tidy.toolTip = "Solo puedo ordenar carpetas" }
+        if candidates.isEmpty { tidy.toolTip = "Solo puedo ordenar carpetas" }
         menu.addItem(tidy)
+        // Una carpeta tuya que no está vigilada: ofrece vigilarla (tú decides; nunca se agrega sola)
+        let unwatched = candidates.filter { !Watched.contains($0) && Watched.problem(with: $0, current: Watched.saved) == nil }
+        if candidates.count > folders.count {
+            let why = NSMenuItem(title: "(solo ordeno en tus carpetas vigiladas)", action: nil, keyEquivalent: "")
+            why.isEnabled = false
+            menu.addItem(why)
+        }
+        if unwatched.count == 1, Watched.saved.count < Watched.maxFolders {
+            let watch = NSMenuItem(title: "Vigilar \"\(unwatched[0].lastPathComponent)\" 👀", action: #selector(dropWatch(_:)), keyEquivalent: "")
+            watch.target = self; watch.representedObject = unwatched[0]
+            menu.addItem(watch)
+        }
         let trashable = urls.filter { !Dropped.isProtected($0) }
         let trash = NSMenuItem(title: "Mandar a la papelera 🗑️", action: #selector(dropTrash(_:)), keyEquivalent: "")
         trash.target = self; trash.representedObject = trashable; trash.isEnabled = !trashable.isEmpty
@@ -84,6 +97,13 @@ extension Pet {
         startTidy(in: folders) { [weak self] in self?.report($0) }
     }
 
+    @objc func dropWatch(_ sender: NSMenuItem) {
+        guard let u = sender.representedObject as? URL, Watched.problem(with: u, current: Watched.saved) == nil else { return }
+        Watched.saved = Watched.saved + [u.standardizedFileURL]
+        say("👀", 1.5)
+        report("Ahora vigilo \(Watched.name(u)): ahí puedo ordenar, organizar y sugerir papelera. Se quita en Archivos → Organizar → Reglas y carpetas.")
+    }
+
     @objc func dropTrash(_ sender: NSMenuItem) {
         guard let urls = sender.representedObject as? [URL], !urls.isEmpty else { return }
         startTrash(urls) { [weak self] in self?.report($0) }
@@ -101,11 +121,15 @@ extension Pet {
             catch { failed.append(u.lastPathComponent) }
         } }
         onWorkFinished = { [unowned self] now in
-            self.lastTrashed = trashed
+            if !trashed.isEmpty {
+                let names = trashed.prefix(2).map { $0.0.lastPathComponent }.joined(separator: ", ") + (trashed.count > 2 ? "…" : "")
+                History.add(HistoryEntry(kind: .trash, title: "Mandé \(trashed.count) a la papelera: \(names)",
+                                         moves: trashed.map { Move(from: $0.0.path, to: $0.1.path) }))
+            }
             var msg = "🗑️ Mandé a la papelera: " + trashed.map { $0.0.lastPathComponent }.prefix(8).joined(separator: ", ")
                 + (trashed.count > 8 ? " y \(trashed.count - 8) más." : ".")
             if !failed.isEmpty { msg += "\nNo pude con: " + failed.joined(separator: ", ") + " (puede que estén en uso o sin permiso)." }
-            if !trashed.isEmpty { msg += "\nSi te arrepientes: clic derecho → Archivos → Deshacer → Sacar de la papelera." }
+            if !trashed.isEmpty { msg += "\nSi te arrepientes: clic derecho → Archivos → Lo último que hice." }
             self.mood = .happy; self.until = now + 1.5; self.hopV = 5
             self.say(trashed.isEmpty ? "?" : "✨", 2)
             done(msg)
@@ -113,18 +137,6 @@ extension Pet {
         startWork(.trash, steps: urls.count)
         tidyUntil = max(tidyUntil, CACurrentMediaTime() + 2.5)
         say("🗑️", 1.5)
-    }
-
-    @objc func restoreTrash() {
-        let fm = FileManager.default
-        var ok = 0, failed = 0
-        for (from, to) in lastTrashed {
-            if fm.fileExists(atPath: to.path) && !fm.fileExists(atPath: from.path),
-               (try? fm.moveItem(at: to, to: from)) != nil { ok += 1 } else { failed += 1 }
-        }
-        lastTrashed = []
-        hopV = 4; say("↩️", 1.5)
-        report("Saqué \(ok) de la papelera y los devolví a su lugar." + (failed > 0 ? " \(failed) ya no estaban en la papelera." : ""))
     }
 
     func goToSleep() {
@@ -214,9 +226,18 @@ extension Pet {
     }
 
     @objc func tidyFromMenu() { startTidy { [weak self] in self?.report($0) } }
-    @objc func undoFromMenu() { report(undoTidy()) }
     @objc func paintFromMenu() { startPaint { [weak self] in self?.report($0) } }
-    @objc func unpaintFromMenu() { report(undoPaint()) }
+
+    /// Archivos → Lo último que hice
+    @objc func historyFromMenu() { HistoryWindow.shared.show(pet: self) }
+    /// Archivos → Organizar → Reglas y carpetas
+    @objc func rulesFromMenu() { RulesWindow.shared.show(pet: self) }
+    /// Archivos → Organizar → Aplicar mis reglas
+    @objc func applyRulesFromMenu() {
+        openChat()
+        chat.append("Tú", "📏 Aplicar mis reglas", .secondaryLabelColor)
+        chat.proposeRules()
+    }
 
     /// Si copiaste un link, lo resume al tiro; si no, te pide que lo pegues
     @objc func webFromMenu() {
@@ -244,14 +265,12 @@ extension Pet {
         chat.runWriting(op, inline: nil)
     }
 
-    /// key: desk-p, down-p, desk-d o down-d
-    func organizeFromMenu(_ key: String, title: String) {
+    /// Una carpeta vigilada, por proyecto o por fecha
+    func organizeFromMenu(_ root: (name: String, url: URL), mode: Organize.Mode, title: String) {
         openChat()
-        chat.append("Tú", "🗂️ Organizar \(title.lowercased())", .secondaryLabelColor)
-        chat.proposeOrganize(key.hasPrefix("desk") ? Organize.roots[0] : Organize.roots[1], mode: key.hasSuffix("-d") ? .date : .project)
+        chat.append("Tú", "🗂️ Organizar \(title)", .secondaryLabelColor)
+        chat.proposeOrganize(root, mode: mode)
     }
-
-    @objc func organizeUndoFromMenu() { openChat(); chat.append("Clad", chat.undoOrganize(), orange) }
 
     @objc func unusedFromMenu() { openChat(); chat.proposeUnused() }
 
@@ -350,8 +369,7 @@ extension Pet {
     @objc func cacheFromMenu() { openChat(); chat.proposeCacheClean() }
 
     @objc func offloadFromMenu() { openChat(); chat.proposeOffload("") }
-    @objc func offloadUndoFromMenu() { openChat(); chat.append("Clad", "Voy a buscar tus archivos a la tarjeta 📦", orange)
-        startOffloadUndo { [weak self] in self?.report($0) } }
+
 
     @objc func openChat() {
         chat.show(near: center)

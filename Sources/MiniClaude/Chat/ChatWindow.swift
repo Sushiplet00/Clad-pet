@@ -403,12 +403,35 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             return
         }
 
+        // Lo último que hice: la lista con un botón para deshacer cada cosa
+        if History.isRequest(q) {
+            append("Clad", "Te abrí la lista de lo último que hice. Cada fila tiene su botón para deshacerla.", orange)
+            pet.historyFromMenu(); return
+        }
+        // Reglas y carpetas vigiladas: aplicarlas, o abrir la ventana para escribirlas
+        if Organize.isRulesRequest(q) { proposeRules(); return }
+        let qWords = Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted))
+        if !qWords.isDisjoint(with: ["regla", "reglas", "vigilada", "vigiladas", "vigilar", "vigila"]) {
+            append("Clad", "Te abrí tus reglas y carpetas vigiladas. Escribe una regla por línea, como «las facturas van a Documentos/Facturas».", orange)
+            pet.rulesFromMenu(); return
+        }
+
         // Organizar por proyecto o fecha, deshacerlo, y sugerir papelera por desuso
         if f.contains("organiz") && (f.contains("deshac") || f.contains("deshaz")) && !f.contains("escritorio") {
-            append("Clad", undoOrganize(), orange); return
+            pet.undoLatest([.organize, .rules], none: "No hay organizaciones mías para deshacer.") { [weak self] in self?.append("Clad", $0, orange) }
+            return
         }
         if Unused.isRequest(q) { proposeUnused(); return }
-        if let o = Organize.parse(q) { proposeOrganize(o.root, mode: o.mode); return }
+        if let o = Organize.parse(q) {
+            guard let root = o.root else {
+                append("Clad", Organize.roots.isEmpty
+                       ? "No tienes carpetas vigiladas, así que no organizo nada. Agrégalas en clic derecho → Archivos → Organizar → Reglas y carpetas."
+                       : "Esa carpeta no está entre tus carpetas vigiladas (\(Unused.rootNames)), así que no muevo nada ahí. Puedes agregarla en clic derecho → Archivos → Organizar → Reglas y carpetas.",
+                       orange)
+                return
+            }
+            proposeOrganize(root, mode: o.mode); return
+        }
 
         // Archivos pesados a la tarjeta SD
         if Offload.isUndoRequest(q) {
@@ -472,7 +495,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Colores de las carpetas
         if s.contains("carpeta") && (s.contains("color") || s.contains("pinta")) {
             if s.contains("quita") || s.contains("deshac") || s.contains("deshaz") || s.contains("saca") || s.contains("borra") {
-                append("Clad", pet.undoPaint(), orange); return
+                pet.undoPaint { [weak self] in self?.append("Clad", $0, orange) }; return
             }
             append("Clad", "¡Voy! Saco el pincel 🎨", orange)
             pet.startPaint { [weak self] in self?.append("Clad", $0, orange) }
@@ -480,13 +503,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         if s.contains("escritorio") || s.contains("desktop") {
             if s.contains("deshac") || s.contains("deshaz") || s.contains("revert") {
-                append("Clad", pet.undoTidy(), orange); return
+                pet.undoTidy { [weak self] in self?.append("Clad", $0, orange) }; return
             }
-            if s.contains("orden") || s.contains("limpi") || s.contains("organiz") {
-                append("Clad", "¡Voy! Saco la escoba 🧹", orange)
-                pet.startTidy { [weak self] in self?.append("Clad", $0, orange) }
-                return
-            }
+            if s.contains("orden") || s.contains("limpi") || s.contains("organiz") { proposeTidy(); return }
         }
 
         ask(q)
@@ -523,7 +542,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         p.arguments = ["-p", "--model", ModelPrefs.model("haiku"), "--effort", ModelPrefs.effort, "--tools", "", "--strict-mcp-config",
                        "--setting-sources", "", "--system-prompt", systemPrompt]
             + (started ? ["--resume", sessionID] : ["--session-id", sessionID])
-        p.currentDirectoryURL = Tidy.logURL.deletingLastPathComponent()
+        p.currentDirectoryURL = supportDir
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
         p.standardInput = inPipe; p.standardOutput = outPipe; p.standardError = errPipe
 
@@ -779,13 +798,62 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     // MARK: Organizar (paso 3)
 
+    /// "ordena el escritorio" por chat: primero el plan, después el sí (desde el menú es un clic explícito y no pregunta)
+    func proposeTidy() {
+        let moves: [Move]
+        do { moves = try Tidy.plan() } catch {
+            append("Clad", (error as? Watched.NotWatched)?.localizedDescription ?? "No pude leer el escritorio: \(error.localizedDescription)", orange)
+            return
+        }
+        guard !moves.isEmpty else { append("Clad", "Tu escritorio ya está ordenado ✨ (no hay archivos sueltos).", orange); return }
+        var count: [String: Int] = [:]
+        for m in moves { count[FileSearch.pretty(URL(fileURLWithPath: m.to).deletingLastPathComponent()), default: 0] += 1 }
+        let ruled = moves.filter(Tidy.byRule).count
+        appendCard(title: "Ordenar " + Watched.name(Tidy.desktop) + " por tipo", total: moves.count,
+                   rows: count.sorted { $0.value > $1.value }.map { ($0.key, $0.value) }, undoable: true,
+                   extra: ruled > 0 ? "\(ruled) siguen tus reglas." : nil)
+        confirm("¿Lo ordeno así?", cancel: "Ok, lo dejo como está.") { [weak self] in
+            guard let self else { return }
+            self.append("Clad", "¡Voy! Saco la escoba 🧹", orange)
+            self.pet.startTidy { [weak self] in self?.append("Clad", $0, orange) }
+        }
+    }
+
+    /// "aplica mis reglas": solo lo que calza con tus reglas, en todas las carpetas vigiladas. Plan, sí y deshacer.
+    func proposeRules() {
+        let parsed = Rules.current
+        guard !parsed.rules.isEmpty else {
+            append("Clad", "Todavía no tienes reglas. Te abrí la ventana para escribirlas: una por línea, como «las facturas van a Documentos/Facturas».", orange)
+            pet.rulesFromMenu(); return
+        }
+        guard let first = Organize.roots.first else {
+            append("Clad", "No tienes carpetas vigiladas, así que no muevo nada. Agrégalas en Archivos → Organizar → Reglas y carpetas.", orange); return
+        }
+        let files = Organize.roots.flatMap { Organize.looseFiles(in: $0.url) }
+        let groups = Rules.split(files).groups
+        let unusable = parsed.rules.filter { !$0.usable }
+        var note: String? = nil
+        if !unusable.isEmpty {
+            note = "Ojo: " + unusable.map { "la línea \($0.line) va a \($0.label), que no existe" }.joined(separator: "; ") + ". Esas no las uso."
+        }
+        guard !groups.isEmpty else {
+            append("Clad", (note.map { $0 + "\n" } ?? "") + "Ningún archivo suelto de \(Unused.rootNames) calza con tus reglas ✨", orange); return
+        }
+        showOrganizePlan(.init(root: first.url, rootName: Unused.rootNames, groups: groups, byAI: false, mode: .rules), note: note)
+    }
+
     func proposeOrganize(_ root: (name: String, url: URL), mode: Organize.Mode) {
-        let files = Array(Organize.looseFiles(in: root.url).prefix(Organize.maxFiles))
-        guard !files.isEmpty else {
+        let all = Array(Organize.looseFiles(in: root.url).prefix(Organize.maxFiles))
+        guard !all.isEmpty else {
             append("Clad", "\(root.name) no tiene archivos sueltos para organizar ✨", orange); return
         }
-        if mode == .date {
-            showOrganizePlan(.init(root: root.url, rootName: root.name, groups: Organize.byMonth(files), byAI: false, mode: .date), note: nil)
+        // Primero tus reglas: esos archivos van a su carpeta y no se le mandan a la IA ni se agrupan de otra forma
+        let (ruled, files) = Rules.split(all)
+        func plan(_ groups: [Organize.Group], byAI: Bool, mode: Organize.Mode) -> Organize.Plan {
+            .init(root: root.url, rootName: root.name, groups: ruled + groups, byAI: byAI, mode: mode)
+        }
+        if mode == .date || files.isEmpty {
+            showOrganizePlan(plan(mode == .date ? Organize.byMonth(files) : [], byAI: false, mode: mode), note: nil)
             return
         }
         input.isEnabled = false
@@ -798,13 +866,13 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             switch r {
             case .success(let text):
                 if let groups = Organize.parseAI(text, files: files), !groups.isEmpty {
-                    self.showOrganizePlan(.init(root: root.url, rootName: root.name, groups: groups, byAI: true, mode: .project), note: nil)
+                    self.showOrganizePlan(plan(groups, byAI: true, mode: .project), note: nil)
                 } else {
-                    self.showOrganizePlan(.init(root: root.url, rootName: root.name, groups: Organize.byPrefix(files), byAI: false, mode: .project),
+                    self.showOrganizePlan(plan(Organize.byPrefix(files), byAI: false, mode: .project),
                                           note: "Claude no encontró proyectos claros, así que probé agrupando por el comienzo del nombre.")
                 }
             case .failure(let e):
-                self.showOrganizePlan(.init(root: root.url, rootName: root.name, groups: Organize.byPrefix(files), byAI: false, mode: .project),
+                self.showOrganizePlan(plan(Organize.byPrefix(files), byAI: false, mode: .project),
                                       note: "Sin IA (\(e.aiUnavailable ? "no disponible" : "falló")): agrupé por el comienzo del nombre.")
             }
         }
@@ -820,22 +888,20 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if !msg.isEmpty { append("Clad", msg.trimmingCharacters(in: .whitespacesAndNewlines), orange) }
         var rows = plan.groups.prefix(12).map { ($0.name, $0.files.count) }
         if plan.groups.count > 12 { rows.append(("…y \(plan.groups.count - 12) carpetas más", plan.groups.dropFirst(12).reduce(0) { $0 + $1.files.count })) }
-        appendCard(title: "Ordenar " + plan.rootName, total: total, rows: rows, undoable: true, extra: "Lo demás queda donde está.")
+        let ruled = plan.groups.filter { $0.dest != nil }.reduce(0) { $0 + $1.files.count }
+        appendCard(title: plan.mode == .rules ? "Tus reglas" : "Ordenar " + plan.rootName, total: total, rows: rows, undoable: true,
+                   extra: (plan.mode != .rules && ruled > 0 ? "Las filas con → siguen tus reglas. " : "") + "Lo demás queda donde está.")
         pendingOrganize = plan
         pet.say("?", 2)
-    }
-
-    func undoOrganize() -> String {
-        guard let r = Organize.undoLast() else { return "No hay organizaciones mías para deshacer." }
-        pet.say("↩️", 1.5); pet.hopV = 4
-        return "Devolví \(r.ok) archivo(s) a su lugar." + (r.failed > 0 ? " \(r.failed) ya no estaban donde los dejé." : "")
-            + (Organize.canUndo ? " Todavía puedo deshacer una organización anterior." : "")
     }
 
     func proposeUnused() {
         input.isEnabled = false
         pet.thinking = true
-        append("Clad", "Busco en Escritorio y Descargas lo que no abres hace más de \(Unused.days) días…", orange)
+        guard !Unused.roots.isEmpty else {
+            append("Clad", "No tienes carpetas vigiladas, así que no reviso nada. Agrégalas en Archivos → Organizar → Reglas y carpetas.", orange); return
+        }
+        append("Clad", "Busco en \(Unused.rootNames) lo que no abres hace más de \(Unused.days) días…", orange)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let items = Unused.scan()
             DispatchQueue.main.async {
@@ -944,7 +1010,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if let t = Offload.parseThreshold(q) { Offload.threshold = max(t, 10_000_000) }
         input.isEnabled = false
         pet.thinking = true
-        append("Clad", "Reviso Escritorio, Descargas, Documentos y Películas buscando archivos de más de \(Offload.human(Offload.threshold))…", orange)
+        append("Clad", "Reviso \(Offload.rootNames) buscando archivos de más de \(Offload.human(Offload.threshold))…", orange)
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Offload.plan()
             DispatchQueue.main.async {
@@ -967,7 +1033,11 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                     msg += plan.items.prefix(12).map { "• \($0.url.lastPathComponent) — \(Offload.human($0.size)) (\($0.root))" }.joined(separator: "\n")
                     if plan.items.count > 12 { msg += "\n• …y \(plan.items.count - 12) más" }
                     if !plan.tooBig.isEmpty { msg += "\n(\(plan.tooBig.count) los dejo: no caben o pesan 4 GB o más y la tarjeta es FAT32)" }
-                    msg += "\n\nLos copio a la carpeta \"Clad\" de la tarjeta, reviso que queden enteros y recién ahí los borro del Mac. Se puede deshacer.\n¿Los muevo?"
+                    let cloud = plan.items.filter { $0.icloud }.count
+                    if cloud > 0 {
+                        msg += "\n\n⚠️ \(cloud) de estos están en una carpeta que iCloud sincroniza: al sacarlos del Mac también desaparecen de iCloud en tus otros equipos (quedan solo en la tarjeta)."
+                    }
+                    msg += "\n\nLos copio a la carpeta \"Clad\" de la tarjeta, ordenados por tipo y año (Clad/Videos/2025/…), reviso que la copia sea idéntica (byte por byte) y recién ahí los borro del Mac. Se puede deshacer.\n¿Los muevo?"
                     self.pendingOffload = plan
                     self.append("Clad", msg, orange)
                     self.pet.say("?", 2)
