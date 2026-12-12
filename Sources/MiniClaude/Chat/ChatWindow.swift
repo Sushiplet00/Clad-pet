@@ -396,6 +396,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Redactar, corregir o cambiar el tono (lo copiado o lo que venga después de ":")
         if let w = Writing.parse(q) { runWriting(w.op, inline: w.text); return }
 
+        if let r = Radio.parse(q) { Radio.shared.handle(r, pet: pet) { [weak self] in self?.append("Clad", $0, orange) }; return }   // RADIO
         // Música: controles, pedir por ánimo y modo DJ
         if let m = Music.parse(q) {
             if case .mood = m { append("Clad", "🎧 Buscando qué poner…", orange) }
