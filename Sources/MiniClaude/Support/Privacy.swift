@@ -76,6 +76,10 @@ enum Privacy {
                    what: "Título y artista de cada canción que guardaste con «Me gusta esta». Solo las que tú elegiste; lo demás que suena no se anota.",
                    eraseWarning: "Pierdes la lista de canciones que te gustaron.",
                    erase: { _ = try? fm.removeItem(at: Music.likesURL) }),
+            Stored(title: "Tus gustos musicales", url: MusicTaste.url,
+                   what: "Lo que te gusta escuchar, en palabras: lo arma Clad desde tus me gusta cuando tocas Actualizar, y lo puedes editar. Sirve para elegir la radio.",
+                   eraseWarning: "La radio vuelve a elegir al azar. Tus me gusta no se borran.",
+                   erase: { MusicTaste.erase() }),
             Stored(title: "Eventos que agregué", url: Agenda.logURL,
                    what: "Para deshacer: título y hora de cada evento que agregué al Calendario.",
                    eraseWarning: "Ya no vas a poder deshacer esos eventos (siguen en tu Calendario).",
@@ -339,7 +343,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             + "• Buscar por contenido: tu pregunta. Buscar en Notas: tu pregunta y hasta 8 notas recortadas.\n"
             + "• Resumen del día: títulos de eventos y recordatorios, remitente, asunto y un trozo de cada correo, y las notas modificadas.\n"
             + "• Ordenar correos: remitente, asunto y fecha.  • Agenda: tus eventos y recordatorios de la semana.\n"
-            + "• Música: los nombres de tus playlists y la canción que suena (con la radio, para que Clad la comente).  • Dictado: el texto, si pides ordenarlo o resumirlo (el audio nunca).\n"
+            + "• Música: los nombres de tus playlists y la canción que suena (con la radio, para que Clad la comente), y tus gustos musicales con los nombres de las fuentes para elegir la radio.  • Dictado: el texto, si pides ordenarlo o resumirlo (el audio nunca).\n"
             + "• 💡 revisar: el párrafo que estabas escribiendo, solo si aceptas.\n"
             + "Nunca salen: el contenido de tus archivos, tus fotos (tampoco tus ejemplos: se comparan en este Mac), el audio, "
             + "tus carpetas frecuentes ni tus reglas.", small: true))

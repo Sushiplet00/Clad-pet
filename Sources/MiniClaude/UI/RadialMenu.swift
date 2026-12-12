@@ -455,14 +455,19 @@ final class RadialMenu: NSView {
         let moods = ["Concentrarme", "Relajarme", "Entrenar", "Una fiesta"].map { t in
             RadialItem(label: "Pon algo para " + t.lowercased(), symbol: moodSymbols[t], text: String(t.prefix(5)).lowercased(), action: { p.moodFromMenu(t) })
         }
-        let music = RadialItem(label: "Música", symbol: "music.note", icon: RadialIcons.music, note: "Con " + Music.preferred.label, children: [
-            // con la radio sonando, Clad ya dice cada canción: en vez de "¿Qué suena?", guardar la que te gusta
-            p.djMode ? RadialItem(label: "Me gusta esta", symbol: "heart", text: "♥", note: "Guarda título y artista; se ve en Ajustes → Privacidad",
-                                  action: { p.likeFromMenu() })
-                     : RadialItem(label: "¿Qué suena?", symbol: "waveform", text: "♪?", action: { p.nowPlayingFromMenu() }),
-            RadialItem(label: p.djMode ? "Apagar la radio" : "Radio", symbol: "radio", icon: RadialIcons.headphones,
-                       note: p.djMode ? Music.stationName : "\(Music.stationName), en Música (cámbiala en Ajustes)",
-                       on: p.djMode, action: { p.djFromMenu() })] + moods)
+        // Con la radio sonando: guardar la que te gusta, saltar a otra cosa y apagar (los ánimos cambiarían la radio por otra música)
+        let radioItems: [RadialItem] = p.djMode ? [
+            RadialItem(label: "Me gusta esta", symbol: "heart", text: "♥", note: "Se suma a tus gustos; se ve en Ajustes → Privacidad",
+                       action: { p.likeFromMenu() }),
+            RadialItem(label: "Otra cosa", symbol: "shuffle", text: "🎲", note: "Salta a algo distinto de lo tuyo", action: { p.otherFromMenu() }),
+            RadialItem(label: "Apagar la radio", symbol: "radio", icon: RadialIcons.headphones, note: MusicRadio.current?.name,
+                       on: true, action: { p.djFromMenu() })]
+        : [RadialItem(label: "¿Qué suena?", symbol: "waveform", text: "♪?", action: { p.nowPlayingFromMenu() }),
+           RadialItem(label: "Radio", symbol: "radio", icon: RadialIcons.headphones,
+                      note: "\(MusicRadio.mix.label) · en \(MusicRadio.usesSpotify ? "Spotify" : "Música") (Ajustes → General)",
+                      action: { p.djFromMenu() })] + moods
+        let music = RadialItem(label: "Música", symbol: "music.note", icon: RadialIcons.music, note: "Con " + Music.preferred.label,
+                               children: radioItems)
 
         // Clad: lo que es de él mismo. Ajustes abre la ventana; Lo último que hice es el único deshacer.
         let pending = History.pendingCount + (MailOrganize.canUndo ? 1 : 0) + (Agenda.canUndo ? 1 : 0)

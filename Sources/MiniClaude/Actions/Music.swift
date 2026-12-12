@@ -127,83 +127,6 @@ enum Music {
         run("tell application \"Music\"\nset shuffle enabled to true\nplay library playlist 1\nend tell") != nil
     }
 
-    // MARK: Radio: la estación de Apple Music que suena en el modo DJ
-    // Son enlaces de Apple Music, no playlists: AppleScript no los ve, pero abrir el enlace hace que Música
-    // la reproduzca (también si Música estaba cerrada). Nada sale de tu biblioteca salvo en "Tu estación".
-
-    struct Station: Equatable { let key: String; let name: String; let short: String; let id: String; let note: String }
-
-    /// Las radios en vivo de Apple Music (ids de music.apple.com/radio) y la estación personal de Chris
-    static let stations: [Station] = [
-        Station(key: "chill", name: "Apple Music Chill", short: "Chill", id: "ra.1740614260", note: "Tranquila, para concentrarte"),
-        Station(key: "uno", name: "Apple Música Uno", short: "Uno", id: "ra.1740613864", note: "Música latina, en español"),
-        Station(key: "club", name: "Apple Music Club", short: "Club", id: "ra.1740613859", note: "Electrónica para bailar"),
-        Station(key: "am1", name: "Apple Music 1", short: "Music 1", id: "ra.978194965", note: "Pop y novedades, con locutores"),
-        Station(key: "tuya", name: "Estación de Chris", short: "Tu estación", id: "ra.u-fe5904eff4d870a01abb70ff757aa95f",
-                note: "Según tu gusto: puede repetir canciones de tu biblioteca")]
-
-    /// La elegida en Ajustes → General → Música (por defecto Chill: lo que pediste es música que no sea de tu biblioteca).
-    /// "otra" = un enlace de estación que pegaste (clave radioEnlace).
-    static var station: Station {
-        get {
-            let k = UserDefaults.standard.string(forKey: "radioEstacion") ?? "chill"
-            if k == "otra", let id = UserDefaults.standard.string(forKey: "radioEnlace"), validStationID(id) {
-                return Station(key: "otra", name: "Tu estación elegida", short: "Otra", id: id, note: "La que pegaste de Apple Music")
-            }
-            return stations.first { $0.key == k } ?? stations[0]
-        }
-        set { UserDefaults.standard.set(newValue.key, forKey: "radioEstacion") }
-    }
-    static var stationName: String { station.name }
-    static var stationURL: URL {
-        let region = (Locale.current.region?.identifier ?? "us").lowercased().filter { $0.isLetter }
-        return URL(string: "music://music.apple.com/\(region.count == 2 ? region : "us")/station/" + station.id)!
-    }
-
-    static func validStationID(_ id: String) -> Bool {
-        id.hasPrefix("ra.") && id.count <= 64 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }
-    }
-
-    /// Un enlace de estación de Apple Music (music.apple.com/…/station/…/ra.xxx) → su id
-    static func stationID(fromLink s: String) -> String? {
-        for word in s.split(whereSeparator: { $0 == " " || $0 == "\n" }) {
-            guard let u = URLComponents(string: String(word)), u.host?.lowercased() == "music.apple.com",
-                  u.path.contains("/station/"), let last = u.path.split(separator: "/").last.map(String.init),
-                  validStationID(last) else { continue }
-            return last
-        }
-        return nil
-    }
-
-    static func useStationLink(_ id: String) {
-        UserDefaults.standard.set(id, forKey: "radioEnlace")
-        UserDefaults.standard.set("otra", forKey: "radioEstacion")
-    }
-
-    /// Abre la estación sin traer Música al frente y espera hasta 10 s a que empiece a sonar.
-    /// Si Música estaba cerrada, la esconde apenas abre (no queda una ventana encima).
-    static func playStation() -> Bool {
-        guard Player.music.installed else { return false }
-        let wasRunning = isRunning(.music)
-        let cfg = NSWorkspace.OpenConfiguration()
-        cfg.activates = false
-        let opened = DispatchSemaphore(value: 0)
-        var ok = false
-        NSWorkspace.shared.open(stationURL, configuration: cfg) { app, err in ok = err == nil; opened.signal() }
-        _ = opened.wait(timeout: .now() + 10)
-        guard ok else { return false }
-        for _ in 0..<10 {
-            Thread.sleep(forTimeInterval: 1)
-            if !wasRunning {
-                DispatchQueue.main.async {
-                    NSRunningApplication.runningApplications(withBundleIdentifier: Player.music.bundleID).first?.hide()
-                }
-            }
-            if now(.music)?.playing == true { return true }
-        }
-        return false
-    }
-
     // MARK: Me gusta: solo cuando tú lo pides, título y artista en me-gustaron.txt (se ve y se borra en Ajustes → Privacidad)
 
     static var likesURL: URL { supportDir.appendingPathComponent("me-gustaron.txt") }
@@ -286,13 +209,15 @@ enum Music {
 
     // MARK: Pedido por chat
 
-    enum Request: Equatable { case command(Command), nowPlaying, mood(String), dj(Bool), like }
+    enum Request: Equatable { case command(Command), nowPlaying, mood(String), dj(Bool), like, other }
 
     static func parse(_ q: String) -> Request? {
         let f = FileSearch.fold(q).trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "¿?¡!.")))
         let musicWord = ["musica", "cancion", "tema", "playlist", "spotify", "radio", "rola"].contains { f.contains($0) }
         if f.hasPrefix("me gusta esta") || f.hasPrefix("me gusto esta") || f.hasPrefix("me encanta esta") || f.hasPrefix("guarda esta cancion")
             || f.hasPrefix("guardala") || f == "me gusta" || f == "me gusto" { return .like }
+        if f.hasPrefix("otra cosa") || f.hasPrefix("sorprendeme") || f.hasPrefix("cambia de radio") || f.hasPrefix("otra radio")
+            || f.hasPrefix("cambia la radio") { return .other }
         let radioOff = ["apaga", "quita", "para la", "deten", "saca"].contains { f.contains($0) }
         if f.contains("radio") && (radioOff || ["pon", "prende", "enciende", "activa", "quiero"].contains { f.hasPrefix($0) } || f == "radio") {
             return .dj(!radioOff)
@@ -359,15 +284,12 @@ extension Pet {
             setDJ(on)
             guard on else { reply("Listo, guardé la tornamesa 🎶"); return }
             guard !wasOn else { reply("Ya estoy de DJ 🎧"); return }
-            reply("📻 ¡Radio! Pongo \(Music.stationName) en Música (sin abrirte la ventana) y te digo cada canción que suena. "
-                  + "Si una te gusta: Música → Me gusta esta. La emisora se cambia en Ajustes → General.")
-            DispatchQueue.global(qos: .userInitiated).async {
-                let ok = Music.playStation()
-                DispatchQueue.main.async {
-                    if !ok { reply("Te abrí \(Music.stationName) en Música, pero no empezó a sonar sola: dale play ahí. "
-                                   + "Las radios de Apple Music piden la app Música con tu cuenta iniciada.") }
-                }
-            }
+            startRadio(surprise: nil, reply: reply)
+            return
+        }
+        if req == .other {
+            if !djMode { setDJ(true) }
+            startRadio(surprise: true, reply: reply)
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -392,9 +314,11 @@ extension Pet {
                 // lo que el DJ ya anunció; si no, lo que suena ahora
                 let t = DispatchQueue.main.sync { self.djTrack } ?? Music.now(p).flatMap { $0.playing ? $0 : nil }
                 guard let t = t else { answer("No está sonando nada que guardar."); return }
+                let fav = p == .music && MusicRadio.favoriteInMusic()
                 answer(Music.like(t) ? "♥ Guardé \"\(t.name)\"\(t.artist.isEmpty ? "" : " de \(t.artist)") en tus me gusta (Ajustes → Privacidad)."
+                                       + (fav ? " También la marqué como favorita en Música, para que Apple aprenda." : "")
                                      : "\"\(t.name)\" ya estaba en tus me gusta.")
-            case .dj: break
+            case .dj, .other: break
             }
         }
     }
@@ -445,6 +369,32 @@ extension Pet {
     }
 
     func djFromMenu() { music(.dj(!djMode)) { [weak self] in self?.report($0) } }
+
+    /// Elige con la perilla (o "Otra cosa": siempre distinta) y la pone en la app que elegiste
+    func startRadio(surprise: Bool?, reply: @escaping (String) -> Void) {
+        let spotify = MusicRadio.usesSpotify
+        if spotify && MusicRadio.sources(spotify: true).isEmpty {
+            setDJ(false)
+            reply("Con Spotify, la radio pone lo que tú le das: copia el enlace de una playlist (tu Descubrimiento semanal, un Daily Mix…) "
+                  + "y agrégalo en Ajustes → General → Música. Spotify no deja que otra app busque ni recomiende por su cuenta.")
+            return
+        }
+        reply(surprise == true ? "🎲 Busco otra cosa…" : "📻 Elijo qué poner (\(MusicRadio.mix.label.lowercased()))…")
+        MusicRadio.pick(surprise: surprise) { src in
+            guard let src = src else { DispatchQueue.main.async { reply("No tengo nada que poner: agrega un enlace en Ajustes → General → Música.") }; return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let ok = MusicRadio.play(src)
+                let app = src.spotify ? "Spotify" : "Música"
+                DispatchQueue.main.async {
+                    self.djTrack = nil
+                    reply(ok ? "📻 Suena \(src.name) en \(app) (sin abrirte la ventana). Te digo cada canción; si una te gusta: Música → Me gusta esta."
+                             : "Te abrí \(src.name) en \(app), pero no empezó a sonar sola: dale play ahí. Necesita la app con tu cuenta iniciada.")
+                }
+            }
+        }
+    }
+
+    func otherFromMenu() { music(.other) { [weak self] in self?.say(String($0.prefix(60)), 3); self?.report($0) } }
 
     func likeFromMenu() {
         music(.like) { [weak self] m in self?.say(m.hasPrefix("♥") ? "♥ guardada" : String(m.prefix(40)), 2); self?.report(m) }
