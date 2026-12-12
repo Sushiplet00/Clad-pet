@@ -26,7 +26,7 @@ final class SleepPill: NSObject {
         let text = listening ? "Escuchando" : (asleep ? "Durmiendo" : "Despierto")
         let tint = listening ? NSColor.systemRed : (asleep ? NSColor(srgbRed: 0.62, green: 0.72, blue: 1.0, alpha: 1) : orange)
         let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: tint]
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]   // blanco: se lee sobre el fondo oscuro de la pill
         let tw = ceil((text as NSString).size(withAttributes: attrs).width)
         let h: CGFloat = 22, iconW: CGFloat = 14
         let size = NSSize(width: 8 + iconW + 5 + tw + 9, height: h)
