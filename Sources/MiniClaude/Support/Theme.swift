@@ -1,12 +1,12 @@
 import Cocoa
 
-// MARK: - Estilo del marco: pixel (el de siempre) o Apple (vidrio de macOS 26, "Liquid Glass")
+// MARK: - Estilo del marco: pixel (el de siempre) o Glass (vidrio de macOS 26, "Liquid Glass")
 //
 // Solo cambia el marco: las burbujas del menú radial, sus abanicos y el globo del chat. El personaje, sus sprites y los
 // globos chicos sobre su cabeza son pixel en los dos estilos (son Clad, no la interfaz). El color de Clad no se toca.
 //
 // El vidrio es el del sistema: NSGlassEffectView y NSGlassEffectContainerView (AppKit, macOS 26 o más nuevo).
-// No hay imitación con blur a mano: antes de macOS 26 el estilo Apple aparece apagado y se queda el pixel.
+// No hay imitación con blur a mano: antes de macOS 26 el estilo Glass aparece apagado y se queda el pixel.
 
 enum UITheme: String {
     case pixel, glass

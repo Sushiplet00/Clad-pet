@@ -1,6 +1,6 @@
 import Cocoa
 
-// MARK: - Menú radial en estilo Apple: cada burbuja es un vidrio del sistema (NSGlassEffectView, macOS 26)
+// MARK: - Menú radial en estilo Glass: cada burbuja es un vidrio del sistema (NSGlassEffectView, macOS 26)
 //
 // Las posiciones, la animación, los clics y el teclado siguen siendo de RadialMenu: aquí solo se ponen los vidrios
 // donde RadialMenu dice (placements) y se dibuja encima lo de adentro (RadialMenu.drawFace), igual que en pixel.
@@ -78,7 +78,7 @@ final class GlassBubbles {
     }
 }
 
-/// Lo de adentro de una burbuja de vidrio: el mismo ícono pixel de siempre, en el color de texto del sistema
+/// Lo de adentro de una burbuja de vidrio: su SF Symbol (o el ícono pixel si no tiene), en el color de texto del sistema
 final class GlassFace: PassThroughView {
     let item: RadialItem
     let r: CGFloat
@@ -96,17 +96,18 @@ final class GlassFace: PassThroughView {
         tr.translateX(by: bounds.midX, yBy: bounds.midY)
         tr.scale(by: bounds.width / (2 * r))
         tr.concat()
-        RadialMenu.drawFace(item, r: r, fg: selected ? .white : .labelColor, mark: UITheme.accent, selected: selected)
+        RadialMenu.drawFace(item, r: r, fg: selected ? .white : .labelColor, mark: UITheme.accent, selected: selected, glass: true)
     }
 }
 
-/// La etiqueta del hover (nombre y detalle) encima de los vidrios. Es la misma que en pixel.
+/// La etiqueta del hover (nombre y detalle) y las marcas de ventana, encima de los vidrios
 final class LabelOverlay: PassThroughView {
     unowned let radial: RadialMenu   // no "menu": NSView ya tiene una propiedad con ese nombre
     init(menu: RadialMenu) { self.radial = menu; super.init(frame: .zero) }
     required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ dirty: NSRect) {
+        radial.drawBadges(radial.placements(CACurrentMediaTime()))   // marcas de "abre una ventana", sobre el vidrio
         if let l = radial.currentLabel() { radial.drawLabel(l) }
     }
 }
