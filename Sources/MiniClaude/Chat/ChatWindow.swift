@@ -4,18 +4,18 @@ import Cocoa
 
 final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     unowned let pet: Pet
-    let panel: NSPanel
+    let panel: ChatPanel
     let textView: NSTextView
     let input: NSTextField
     var sessionID = UUID().uuidString.lowercased()
     var started = false
     var lastQuestion = ""
-    var pendingOffload: Offload.Plan?
-    var pendingCache: [CacheClean.Entry]?
-    var pendingOrganize: Organize.Plan?
-    var pendingMail: MailOrganize.Plan?
-    var pendingAgenda: Agenda.Plan?
-    var pendingConfirm: (yes: () -> Void, cancel: String)?   // una pregunta de sí o no (ver confirm)
+    var pendingOffload: Offload.Plan? { didSet { refreshActions() } }
+    var pendingCache: [CacheClean.Entry]? { didSet { refreshActions() } }
+    var pendingOrganize: Organize.Plan? { didSet { refreshActions() } }
+    var pendingMail: MailOrganize.Plan? { didSet { refreshActions() } }
+    var pendingAgenda: Agenda.Plan? { didSet { refreshActions() } }
+    var pendingConfirm: (yes: () -> Void, cancel: String)? { didSet { refreshActions() } }   // una pregunta de sí o no (ver confirm)
     var retried = false
 
     let systemBase = """
@@ -29,64 +29,235 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var offeredFallback = false               // ya ofreció pasar a una IA gratis (una vez por apertura del chat)
 
     /// "Clad · Haiku · medio", "Clad · Modelo de Apple"… o "sin IA"
-    func updateTitle() { panel.title = "Clad · " + (aiOn ? (AI.isClaude ? ModelPrefs.title : AI.who()) : "sin IA") }
+    func updateTitle() { modelLabel.stringValue = aiOn ? (AI.isClaude ? ModelPrefs.title : AI.who()) : "Sin IA" }
+
+    // Partes del globo (ver UI/ChatBalloon.swift)
+    let balloon = ChatBalloonView()
+    let scroll = NSScrollView()
+    let sendButton = PixelButton(title: "↑", style: .primary)
+    let closeButton = PixelButton(title: "×", style: .plain)
+    let modelLabel = NSTextField(labelWithString: "")
+    var actionButtons: [PixelButton] = []
+    var lastAsked = ""                        // lo último que escribiste: se ve en la nube mientras piensa
+    var thinkingShown = false
+    var watch: Timer?
 
     init(pet: Pet) {
         self.pet = pet
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420),
-                        styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        panel.title = "Clad · " + (aiEnabled && AI.ready ? (AI.isClaude ? ModelPrefs.title : AI.who()) : "sin IA")
+        panel = ChatPanel(contentRect: NSRect(x: 0, y: 0, width: ChatBalloonView.width, height: 200),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.minSize = NSSize(width: 260, height: 220)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.contentView = balloon
 
-        let content = panel.contentView!
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 44, width: 360, height: 376))
-        scroll.autoresizingMask = [.width, .height]
         scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
         scroll.drawsBackground = false
-        textView = NSTextView(frame: scroll.bounds)
+        scroll.borderType = .noBorder
+        textView = NSTextView(frame: NSRect(x: 0, y: 0, width: ChatBalloonView.innerWidth, height: 40))
         textView.autoresizingMask = [.width]
         textView.isEditable = false
+        textView.isVerticallyResizable = true
         textView.drawsBackground = false
-        textView.textContainerInset = NSSize(width: 10, height: 10)
+        textView.textContainerInset = NSSize(width: 0, height: 2)
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.linkTextAttributes = [.foregroundColor: orange, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
         scroll.documentView = textView
-        content.addSubview(scroll)
+        balloon.addSubview(scroll)
 
-        input = NSTextField(frame: NSRect(x: 10, y: 10, width: 340, height: 24))
-        input.autoresizingMask = [.width]
-        input.placeholderString = "Pregúntale algo y presiona Enter"
-        input.bezelStyle = .roundedBezel
-        content.addSubview(input)
+        input = NSTextField(frame: .zero)
+        input.placeholderString = "Pregúntale algo"
+        input.isBordered = false
+        input.drawsBackground = false
+        input.focusRingType = .none
+        input.font = NSFont.systemFont(ofSize: 13)
+        balloon.addSubview(input)
+        balloon.addSubview(sendButton)
+        modelLabel.font = NSFont.systemFont(ofSize: 10, weight: .medium)
+        modelLabel.textColor = .secondaryLabelColor
+        balloon.addSubview(modelLabel)
+        balloon.addSubview(closeButton)
 
         super.init()
+        panel.title = "Clad"
         panel.delegate = self
         textView.delegate = self
         input.target = self
         input.action = #selector(send)
+        sendButton.onClick = { [weak self] in self?.send() }
+        closeButton.onClick = { [weak self] in self?.panel.close() }
+        balloon.cloudText = { [weak self] in self?.lastAsked ?? "" }
+        updateTitle()
     }
 
+    /// Lo abre sobre la cabeza de Clad (el punto que se pasa se ignora: el globo siempre sale de él)
     func show(near p: CGPoint) {
-        let a = (NSScreen.screens.first { $0.frame.contains(p) } ?? NSScreen.main!).visibleFrame
-        let size = panel.frame.size
-        var x = p.x + W
-        if x + size.width > a.maxX { x = p.x - W - size.width }
-        let y = min(max(p.y, a.minY), a.maxY - size.height)
-        panel.setFrameOrigin(NSPoint(x: max(x, a.minX), y: y))
+        updateTitle()
+        relayout()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(input)
+        watch?.invalidate()
+        watch = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tickBalloon() }
+    }
+
+    /// ¿Está pensando una respuesta? Entonces el globo pasa a ser una nube con tu pregunta y tres puntitos
+    func tickBalloon() {
+        guard panel.isVisible else { watch?.invalidate(); watch = nil; return }
+        let thinking = pet.thinking && !input.isEnabled
+        if thinking != thinkingShown { thinkingShown = thinking; relayout() }
+        if thinking { balloon.needsDisplay = true }
+    }
+
+    /// Punta de la cola: justo sobre la cabeza de Clad
+    var anchor: CGPoint {
+        let head = 12 * U - (pet.sitting ? 2 * U : 0) + (pet.sleepMode ? 4 * U : 0)
+        return CGPoint(x: pet.center.x, y: pet.center.y + head + 2)
+    }
+
+    /// Mide el texto, acomoda las piezas y pone el globo sobre Clad. Crece hacia arriba hasta ~12 líneas y después desplaza.
+    func relayout() {
+        let b = ChatBalloonView.self
+        let w = b.width, inner = b.innerWidth, left = b.margin
+        var h: CGFloat
+        balloon.thinking = thinkingShown
+        for v in [scroll, input, sendButton, closeButton, modelLabel] as [NSView] { v.isHidden = thinkingShown }
+        actionButtons.forEach { $0.isHidden = thinkingShown }
+        if thinkingShown {
+            h = balloon.cloudHeight()
+        } else {
+            let tail = b.tailSpace
+            var y = tail + b.margin
+            input.frame = NSRect(x: left, y: y + 1, width: inner - 30, height: 20)
+            sendButton.frame = NSRect(x: left + inner - 22, y: y, width: 22, height: 22)
+            y += 22 + 8
+            balloon.separatorY = y
+            y += 10
+            if !actionButtons.isEmpty {
+                var x = left
+                for btn in actionButtons {
+                    let bw = btn.preferredWidth
+                    btn.frame = NSRect(x: x, y: y, width: bw, height: 28)
+                    x += bw + 8
+                }
+                // el botón principal ocupa lo que sobra, como en la maqueta
+                if let last = actionButtons.last, actionButtons.count > 1 {
+                    last.frame.size.width = left + inner - last.frame.minX
+                }
+                y += 28 + 10
+            }
+            textView.frame.size.width = inner
+            if let lm = textView.layoutManager, let tc = textView.textContainer {
+                tc.containerSize = NSSize(width: inner, height: .greatestFiniteMagnitude)
+                lm.ensureLayout(for: tc)
+            }
+            let used = ceil((textView.layoutManager?.usedRect(for: textView.textContainer!).height ?? 0) + 4)
+            let textH = min(max(used, 18), 12 * 18)
+            scroll.hasVerticalScroller = used > textH          // la barra solo cuando ya no cabe (si no, angosta el texto)
+            scroll.frame = NSRect(x: left, y: y, width: inner, height: textH)
+            textView.frame = NSRect(x: 0, y: 0, width: scroll.contentSize.width, height: max(used, textH))
+            y += textH + 8
+            modelLabel.frame = NSRect(x: left, y: y, width: inner - 30, height: 14)
+            closeButton.frame = NSRect(x: left + inner - 16, y: y - 2, width: 18, height: 18)
+            y += 14 + b.margin - 2
+            h = (y / PixelBalloon.p).rounded(.up) * PixelBalloon.p
+            if used > textH { textView.scrollToEndOfDocument(nil) }
+            else { scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView) }
+        }
+        let a = anchor
+        let screen = (NSScreen.screens.first { $0.frame.contains(a) } ?? NSScreen.main!).visibleFrame
+        var x = a.x - 44
+        x = min(max(x, screen.minX + 4), screen.maxX - w - 4)
+        var y = a.y
+        if y + h > screen.maxY { y = screen.maxY - h }
+        balloon.tailX = a.x - x.rounded()
+        panel.setFrame(NSRect(x: x.rounded(), y: y.rounded(), width: w, height: h), display: true)
+        balloon.needsDisplay = true
+    }
+
+    /// Clad se movió: el globo lo sigue
+    func follow() {
+        let a = anchor
+        if abs(a.x - panel.frame.minX - balloon.tailX) > 0.5 || abs(a.y - panel.frame.minY) > 0.5 { relayout() }
+    }
+
+    /// Botones de la ficha: "No" y el verbo de lo que hará. Escribir sí o no sigue sirviendo.
+    func setActions(_ list: [(title: String, primary: Bool, run: () -> Void)]) {
+        actionButtons.forEach { $0.removeFromSuperview() }
+        actionButtons = list.map { a in
+            let btn = PixelButton(title: a.title, style: a.primary ? .primary : .normal)
+            btn.onClick = a.run
+            balloon.addSubview(btn)
+            return btn
+        }
+        if panel.isVisible { relayout() }
+    }
+
+    /// Según qué pregunta quedó abierta, muestra sus botones
+    func refreshActions() {
+        func answer(_ s: String) -> () -> Void { { [weak self] in self?.input.stringValue = s; self?.send() } }
+        var verb: String?
+        if let p = pendingOrganize { verb = "Ordenar \(p.groups.reduce(0) { $0 + $1.files.count })" }
+        else if let p = pendingOffload { verb = "Mover \(p.items.count) a la SD" }
+        else if pendingCache != nil { verb = "Limpiar" }
+        else if let p = pendingMail { verb = "Mover \(p.moves.count) correos" }
+        else if let p = pendingAgenda { verb = p.events.count == 1 ? "Agregar" : "Agregar \(p.events.count)" }
+        else if pendingConfirm != nil { verb = "Sí" }
+        if let v = verb { setActions([("No", false, answer("no")), (v, true, answer("sí"))]) }
+        else if !actionButtons.isEmpty { setActions([]) }
     }
 
     func append(_ who: String, _ text: String, _ color: NSColor) {
         let s = NSMutableAttributedString()
-        s.append(NSAttributedString(string: who + "\n", attributes: [
-            .font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: color]))
-        s.append(NSAttributedString(string: text + "\n\n", attributes: [
-            .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor]))
+        if !(textView.textStorage?.length == 0) { s.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 6)])) }
+        if who == "Tú" {
+            // lo tuyo: arriba a la derecha, en una fichita gris
+            let ps = NSMutableParagraphStyle(); ps.alignment = .right; ps.paragraphSpacing = 6
+            s.append(NSAttributedString(string: "\u{00A0}\u{00A0}" + text + "\u{00A0}\u{00A0}\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor,
+                .backgroundColor: ChatBalloonView.chipColor, .paragraphStyle: ps]))
+            input.placeholderString = "Otra pregunta…"
+        } else {
+            let ps = NSMutableParagraphStyle(); ps.lineSpacing = 2
+            s.append(NSAttributedString(string: text + "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 13), .paragraphStyle: ps,
+                .foregroundColor: color == .systemRed ? NSColor.systemRed : NSColor.labelColor]))
+        }
         textView.textStorage?.append(s)
+        if panel.isVisible { relayout() }
+        textView.scrollToEndOfDocument(nil)
+    }
+
+    /// Ficha de acción: título con carpeta y total, filas con su cantidad a la derecha y si se puede deshacer
+    func appendCard(title: String, total: Int, rows: [(String, Int)], undoable: Bool, extra: String? = nil) {
+        let inner = ChatBalloonView.innerWidth
+        let tab = NSMutableParagraphStyle(); tab.tabStops = [NSTextTab(textAlignment: .right, location: inner - 6)]; tab.lineSpacing = 3
+        let s = NSMutableAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 6)])
+        let folder = NSTextAttachment(); folder.image = ChatBalloonView.folderIcon
+        folder.bounds = NSRect(x: 0, y: -1, width: 14, height: 11)
+        let icon = NSMutableAttributedString(attachment: folder)
+        icon.addAttribute(.paragraphStyle, value: tab, range: NSRange(location: 0, length: icon.length))
+        s.append(icon)
+        s.append(NSAttributedString(string: "  " + title + "\t\(total)\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .bold), .foregroundColor: NSColor.labelColor, .paragraphStyle: tab]))
+        for (name, n) in rows {
+            s.append(NSAttributedString(string: name + "\t\(n)\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor, .paragraphStyle: tab]))
+        }
+        if let e = extra {
+            s.append(NSAttributedString(string: e + "\n", attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor]))
+        }
+        if undoable {
+            s.append(NSAttributedString(string: "↶ Se puede deshacer\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
+        }
+        textView.textStorage?.append(s)
+        if panel.isVisible { relayout() }
         textView.scrollToEndOfDocument(nil)
     }
 
@@ -100,6 +271,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let q = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, input.isEnabled else { return }
         input.stringValue = ""
+        lastAsked = q
         append("Tú", q, .secondaryLabelColor)
 
         let f = FileSearch.fold(q)
@@ -460,7 +632,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         msg += groups.sorted { $0.value.count > $1.value.count }.map { dest, ms in
             "→ \(dest) (\(ms.count)):\n" + ms.prefix(4).map { "   • " + $0.label }.joined(separator: "\n") + (ms.count > 4 ? "\n   • …y \(ms.count - 4) más" : "")
         }.joined(separator: "\n")
-        msg += "\nNo borro nada ni marco nada como leído. Se puede deshacer.\n¿Los muevo? Responde \"sí\" o \"no\"."
+        msg += "\nNo borro nada ni marco nada como leído. Se puede deshacer.\n¿Los muevo?"
         pendingMail = plan
         append("Clad", msg, orange)
         pet.say("?", 2)
@@ -544,9 +716,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             body.append(NSAttributedString(string: "\n   " + meta + "\n   " + NotesSearch.snippet(n, words: words) + "\n", attributes: dim))
         }
         if notes.count > 10 { body.append(NSAttributedString(string: "…y \(notes.count - 10) más\n", attributes: dim)) }
-        textView.textStorage?.append(NSAttributedString(string: "Clad\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: orange]))
+        textView.textStorage?.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 6)]))
         textView.textStorage?.append(body)
-        textView.textStorage?.append(NSAttributedString(string: "\n"))
+        relayout()
         textView.scrollToEndOfDocument(nil)
         pet.say("📝", 1.5)
     }
@@ -631,15 +803,11 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             append("Clad", msg, orange); pet.say("?", 1.5); return
         }
         let total = plan.groups.reduce(0) { $0 + $1.files.count }
-        msg += "Propongo mover \(total) archivo(s) de \(plan.rootName) a \(plan.groups.count) carpeta(s):\n"
-        msg += plan.groups.prefix(15).map { g in
-            let names = g.files.prefix(3).map { $0.lastPathComponent }.joined(separator: ", ")
-            return "• \(g.name) (\(g.files.count)): \(names)\(g.files.count > 3 ? "…" : "")"
-        }.joined(separator: "\n")
-        if plan.groups.count > 15 { msg += "\n• …y \(plan.groups.count - 15) carpetas más" }
-        msg += "\nLo demás queda donde está. Se puede deshacer.\n¿Los organizo? Responde \"sí\" o \"no\"."
+        if !msg.isEmpty { append("Clad", msg.trimmingCharacters(in: .whitespacesAndNewlines), orange) }
+        var rows = plan.groups.prefix(12).map { ($0.name, $0.files.count) }
+        if plan.groups.count > 12 { rows.append(("…y \(plan.groups.count - 12) carpetas más", plan.groups.dropFirst(12).reduce(0) { $0 + $1.files.count })) }
+        appendCard(title: "Ordenar " + plan.rootName, total: total, rows: rows, undoable: true, extra: "Lo demás queda donde está.")
         pendingOrganize = plan
-        append("Clad", msg, orange)
         pet.say("?", 2)
     }
 
@@ -749,7 +917,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                     let sk = r.skipped.reduce(Int64(0)) { $0 + $1.size }
                     msg += "\n\nNo toco la de apps abiertas (\(Offload.human(sk))): " + apps.prefix(6).joined(separator: ", ") + (apps.count > 6 ? "…" : "") + ". Ciérralas y pídemelo de nuevo si quieres limpiarla también."
                 }
-                msg += "\n\nSe borra para siempre (no va a la papelera), pero es seguro: son archivos temporales que las apps vuelven a crear. La caché de macOS no la toco.\n¿La limpio? Responde \"sí\" o \"no\"."
+                msg += "\n\nSe borra para siempre (no va a la papelera), pero es seguro: son archivos temporales que las apps vuelven a crear. La caché de macOS no la toco.\n¿La limpio?"
                 self.pendingCache = r.clean
                 self.append("Clad", msg, orange)
                 self.pet.say("?", 2)
@@ -785,7 +953,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                     msg += plan.items.prefix(12).map { "• \($0.url.lastPathComponent) — \(Offload.human($0.size)) (\($0.root))" }.joined(separator: "\n")
                     if plan.items.count > 12 { msg += "\n• …y \(plan.items.count - 12) más" }
                     if !plan.tooBig.isEmpty { msg += "\n(\(plan.tooBig.count) los dejo: no caben o pesan 4 GB o más y la tarjeta es FAT32)" }
-                    msg += "\n\nLos copio a la carpeta \"Clad\" de la tarjeta, reviso que queden enteros y recién ahí los borro del Mac. Se puede deshacer.\n¿Los muevo? Responde \"sí\" o \"no\"."
+                    msg += "\n\nLos copio a la carpeta \"Clad\" de la tarjeta, reviso que queden enteros y recién ahí los borro del Mac. Se puede deshacer.\n¿Los muevo?"
                     self.pendingOffload = plan
                     self.append("Clad", msg, orange)
                     self.pet.say("?", 2)
@@ -822,11 +990,9 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             if let note = h.note { line += " — " + note }
             body.append(NSAttributedString(string: line + "\n", attributes: dim))
         }
-        let who = NSAttributedString(string: "Clad\n", attributes: [
-            .font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: orange])
-        textView.textStorage?.append(who)
+        textView.textStorage?.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 6)]))
         textView.textStorage?.append(body)
-        textView.textStorage?.append(NSAttributedString(string: "\n"))
+        relayout()
         textView.scrollToEndOfDocument(nil)
         pet.say("!", 1.2)
     }
@@ -849,5 +1015,10 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         sessionID = UUID().uuidString.lowercased()
         started = false
         textView.string = ""
+        lastAsked = ""
+        pendingOffload = nil; pendingCache = nil; pendingOrganize = nil; pendingMail = nil; pendingAgenda = nil; pendingConfirm = nil
+        input.placeholderString = "Pregúntale algo"
+        watch?.invalidate(); watch = nil
+        pet.updateBubble()
     }
 }

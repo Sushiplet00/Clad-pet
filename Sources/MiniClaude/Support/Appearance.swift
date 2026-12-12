@@ -38,10 +38,25 @@ enum PetLook {
     private static var cachedPalette: Palette?
     static var palette: Palette {
         if let p = cachedPalette { return p }
-        let p = palettes.first { $0.id == colorID } ?? palettes[0]
+        let p = colorID == "propio" ? custom : (palettes.first { $0.id == colorID } ?? palettes[0])
         cachedPalette = p
         return p
     }
+    /// Color elegido con los lápices de macOS (ver ColorPicker): los ojos se aclaran si el cuerpo es oscuro
+    static var custom: Palette {
+        let hex = UserDefaults.standard.string(forKey: "colorCladPropio") ?? "A9A399"
+        let v = Int(hex, radix: 16) ?? 0xA9A399
+        let c = NSColor(srgbRed: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+        let lum = 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent
+        return Palette(id: "propio", name: "Otro color", body: c, eyes: lum < 0.35 ? NSColor(white: 0.93, alpha: 1) : ink)
+    }
+    static func setCustom(_ color: NSColor) {
+        guard let c = color.usingColorSpace(.sRGB) else { return }
+        let v = (Int((c.redComponent * 255).rounded()) << 16) | (Int((c.greenComponent * 255).rounded()) << 8) | Int((c.blueComponent * 255).rounded())
+        UserDefaults.standard.set(String(format: "%06X", v), forKey: "colorCladPropio")
+        colorID = "propio"
+    }
+
     static var body: NSColor { palette.body }
     static var legs: NSColor { palette.legs }
     static var eyes: NSColor { palette.eyes }

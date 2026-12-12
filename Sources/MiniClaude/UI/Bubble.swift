@@ -4,10 +4,10 @@ import Cocoa
 
 final class BubbleView: NSView {
     var text = ""
-    var color = ink
-    static let font = NSFont.boldSystemFont(ofSize: 13)
-    static let maxTextWidth: CGFloat = 230
-    static var pad: CGFloat { U }                              // grosor del borde pixelado
+    var color: NSColor?                                        // nil = el color de texto del globo
+    static let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    static let maxTextWidth: CGFloat = 220
+    static let padX: CGFloat = 10, padY: CGFloat = 5
 
     static func layout(_ s: String) -> (NSSize, NSAttributedString) {
         let ps = NSMutableParagraphStyle(); ps.alignment = .center; ps.lineBreakMode = .byWordWrapping
@@ -16,33 +16,31 @@ final class BubbleView: NSView {
         return (NSSize(width: ceil(r.width), height: ceil(r.height)), a)
     }
 
-    /// Tamaño total: texto + márgenes + borde, redondeado a la grilla de U, más la colita de abajo
+    /// Tamaño total: texto + márgenes + borde, en la grilla de PixelBalloon, más la cola y la sombra de abajo
     static func size(for s: String) -> NSSize {
+        let p = PixelBalloon.p
         let (t, _) = layout(s)
-        let w = ((t.width + 16) / U).rounded(.up) * U
-        let h = ((t.height + 8) / U).rounded(.up) * U
-        return NSSize(width: max(w, 6 * U), height: h + 2 * U)
+        let w = ((t.width + 2 * padX + 2 * p) / p).rounded(.up) * p
+        let h = ((t.height + 2 * padY + 2 * p) / p).rounded(.up) * p
+        return NSSize(width: max(w, 16 * p), height: h + CGFloat(PixelBalloon.tailRows + 1) * p)
     }
 
+    /// Dónde cae la cola (la cabeza de Clad), medido desde la izquierda del globo
+    var tailX: CGFloat = 0
+
     override func draw(_ dirty: NSRect) {
+        let dark = PixelBalloon.isDark(self)
         NSGraphicsContext.current?.shouldAntialias = false
-        let tail = 2 * U
-        let r = NSRect(x: 0, y: tail, width: bounds.width, height: bounds.height - tail)
-        ink.setFill()
-        NSRect(x: r.minX + U, y: r.minY, width: r.width - 2 * U, height: r.height).fill()
-        NSRect(x: r.minX, y: r.minY + U, width: r.width, height: r.height - 2 * U).fill()
-        // colita apuntando a Mini Claude
-        let cx = ((bounds.midX - U) / U).rounded() * U
-        NSRect(x: cx - U, y: U, width: 3 * U, height: U).fill()
-        NSRect(x: cx, y: 0, width: U, height: U).fill()
-        NSColor.white.setFill()
-        r.insetBy(dx: U, dy: U).fill()
-        NSRect(x: cx, y: U, width: U, height: U + 1).fill()
+        PixelBalloon.draw(in: bounds, shape: .speech, tailX: tailX, dark: dark)
         NSGraphicsContext.current?.shouldAntialias = true
+        let bodyY = CGFloat(PixelBalloon.tailRows + 1) * PixelBalloon.p
         let (ts, a) = BubbleView.layout(text)
         let m = NSMutableAttributedString(attributedString: a)
-        m.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: m.length))
-        m.draw(with: NSRect(x: (bounds.width - BubbleView.maxTextWidth) / 2, y: r.midY - ts.height / 2,
+        m.addAttribute(.foregroundColor, value: color ?? PixelBalloon.text(dark: dark), range: NSRange(location: 0, length: m.length))
+        // "■ sin internet": el cuadradito va en rojo
+        if text.hasPrefix("■") { m.addAttribute(.foregroundColor, value: NSColor(srgbRed: 0.85, green: 0.27, blue: 0.22, alpha: 1), range: NSRange(location: 0, length: 1)) }
+        let midY = bodyY + (bounds.height - bodyY) / 2
+        m.draw(with: NSRect(x: (bounds.width - BubbleView.maxTextWidth) / 2, y: (midY - ts.height / 2).rounded(),
                             width: BubbleView.maxTextWidth, height: ts.height),
                options: [.usesLineFragmentOrigin, .usesFontLeading])
     }
@@ -73,14 +71,17 @@ final class BubbleWindow {
         let size = BubbleView.size(for: s)
         if s != shown {
             view.text = s
-            view.color = s == "♥" ? orange : ink
+            view.color = s == "♥" ? orange : nil
             view.needsDisplay = true
         }
-        var x = headTop.x - size.width / 2
+        // el globo queda un poco a la derecha de la cabeza y la cola baja hacia ella, como en la maqueta
+        var x = headTop.x - size.width * 0.3
         let y = headTop.y + 2
         if let a = (NSScreen.screens.first { $0.frame.contains(headTop) } ?? NSScreen.main)?.visibleFrame {
             x = min(max(x, a.minX + 4), a.maxX - size.width - 4)
         }
+        let tail = headTop.x - x.rounded()
+        if abs(tail - view.tailX) > 0.5 { view.tailX = tail; view.needsDisplay = true }
         win.setFrame(NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height), display: s != shown)
         if shown == nil { win.orderFrontRegardless() }
         shown = s

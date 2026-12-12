@@ -539,7 +539,7 @@ extension ChatWindow {
     /// Pregunta sí o no; la respuesta la atiende send() antes que cualquier otro pedido
     func confirm(_ question: String, cancel: String, _ yes: @escaping () -> Void) {
         pendingConfirm = (yes, cancel)
-        append("Clad", question + "\nResponde \"sí\" o \"no\".", orange)
+        append("Clad", question, orange)
         pet.say("?", 2)
     }
 

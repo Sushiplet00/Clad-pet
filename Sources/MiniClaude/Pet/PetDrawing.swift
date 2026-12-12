@@ -58,7 +58,8 @@ extension Pet {
         let boxing = cleaning && tool == .box
         let headphones = (media == .music || deck) && mood != .held && mood != .scared && !sleepMode
         let headTop: CGFloat = asleep ? 10 : 11        // última fila de la cabeza (dormido se achica una)
-        let phase = walking && !sitting ? Int(t * 10) % 2 : -1   // caminando: 0 = pie izq. arriba, 1 = pie der. arriba
+        let pose = prankPose                           // travesuras: trote, trepar, paracaídas
+        let phase = walking && !sitting ? Int(t * (pose == .trot ? 16 : 10)) % 2 : -1   // caminando: 0 = pie izq. arriba, 1 = pie der. arriba
 
         // sombra (no salta)
         NSColor(white: 0, alpha: 0.16).setFill()
@@ -79,6 +80,11 @@ extension Pet {
 
         // brazos: las manos van adelante cuando sostiene algo (se dibujan con el objeto)
         if phone || book || laptop || cam || deck || boxing {
+        } else if pose == .parachute {
+            px(3, 9, 1, 2); px(15, 9, 1, 2)                     // agarrado de las cuerdas
+        } else if pose == .climb {
+            let w = CGFloat(Int(t * 6) % 2)
+            px(3, 8 + w, 1, 3); px(15, 9 - w, 1, 3)              // trepa: una mano y la otra
         } else if catching {
             let w = CGFloat(Int(t * 6) % 2)
             px(2, 9 + w, 1, 2); px(16, 10 - w, 1, 2)          // los dos brazos arriba: "¡dámelo!"
@@ -130,6 +136,23 @@ extension Pet {
             px(4, headTop - 1, 1, 2, band); px(14, headTop - 1, 1, 2, band)
             px(3, 7, 2, 3, cup); px(14, 7, 2, 3, cup)
             px(3, 9, 1, 1, shine); px(15, 9, 1, 1, shine)
+        }
+
+        // paracaídas naranjo y blanco con sus cuerdas hasta las manos: cúpula con contorno y gajos de 3
+        if pose == .parachute {
+            let line = NSColor(white: 0.3, alpha: 0.85), white = NSColor(white: 0.97, alpha: 1)
+            px(3, 11, 1, 5, line); px(15, 11, 1, 5, line); px(9, 12, 1, 4, line)
+            let rows: [(CGFloat, CGFloat, CGFloat)] = [(20, 7, 12), (19, 5, 14), (18, 3, 16), (17, 2, 17)]
+            px(7, 21, 5, 1, ink)
+            for (y, x0, x1) in rows {
+                px(x0 - 1, y, 1, 1, ink); px(x1, y, 1, 1, ink)
+                if y == 20 { px(5, 21, 2, 1, ink); px(12, 21, 2, 1, ink) }
+                if y == 19 { px(3, 20, 2, 1, ink); px(14, 20, 2, 1, ink) }
+                if y == 18 { px(2, 19, 1, 1, ink); px(16, 19, 1, 1, ink) }
+                var x = x0
+                while x < x1 { px(x, y, 1, 1, Int((x - 2) / 3) % 2 == 0 ? orange : white); x += 1 }
+            }
+            px(1, 16, 17, 1, ink)                                   // borde de abajo
         }
 
         // celular visto desde atrás, con la cámara

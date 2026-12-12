@@ -22,6 +22,16 @@ final class Pet: NSView {
     var reading: Bool { mood == .lounge && activity == .book && media != .music }
     var lastInteraction = CACurrentMediaTime()
     var webLevel: CGFloat = 0                  // 0 = sin tela de araña, 1 = tela completa con araña
+    var prank: Prank?                          // travesura en curso (ver Pet/Pranks.swift)
+    lazy var prankClock = PrankClock(pet: self)
+    lazy var weatherClock = WeatherClock(pet: self)
+    var webClock: Double = 0, webClockLast: CFTimeInterval = 0      // segundos de Mac quieto (ver Support/Extras.swift)
+    /// Red: mientras no haya, un globo "sin internet" sobre la cabeza
+    lazy var net: NetWatch = {
+        let n = NetWatch()
+        n.onChange = { [weak self] down in if down { self?.hopV = 3 } else { self?.say("✓ volvió internet", 2) } }
+        return n
+    }()
     var until: CFTimeInterval = 0
     var restUntil: CFTimeInterval = 0
     var t: CFTimeInterval = 0
@@ -33,8 +43,12 @@ final class Pet: NSView {
 
     /// Coloca el globo sobre la cabeza (sigue los saltos)
     func updateBubble() {
-        let head = 14 * U + (hop / U).rounded() * U - (sitting ? 2 * U : 0)
-        bubbleWin.update(text: bubble, headTop: CGPoint(x: center.x, y: center.y + head))
+        let head = 12 * U + (hop / U).rounded() * U - (sitting ? 2 * U : 0) + (sleepMode ? 4 * U : 0) + (prankPose == .parachute ? 10 * U : 0)   // sobre la cabeza (o el gorro, o el paracaídas)
+        // con el chat abierto, lo que dice va en el chat: el globo chico se esconde y el chat sigue a Clad
+        let chatOpen = chat.panel.isVisible
+        let shown = bubble ?? (net.down ? "■ sin internet" : nil)
+        bubbleWin.update(text: chatOpen ? nil : shown, headTop: CGPoint(x: center.x, y: center.y + head))
+        if chatOpen { chat.follow() }
     }
     var bubbleUntil: CFTimeInterval = 0
     var hop: CGFloat = 0, hopV: CGFloat = 0
@@ -238,6 +252,7 @@ final class Pet: NSView {
         win = window; center = start; target = start
         super.init(frame: NSRect(x: 0, y: 0, width: W, height: H))
         registerForDraggedTypes([.fileURL])
+        _ = prankClock; _ = weatherClock          // travesuras y clima miran la hora cada 30 s
         enterLounge()
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -473,7 +488,7 @@ final class Pet: NSView {
             hop += hopV; hopV -= 0.5
             if hop <= 0 { hop = 0; hopV = 0 }
             if now - sleepStart > 1.5 { say(Int(now) % 2 == 0 ? "z" : "zZ", 1) }
-            webLevel = CGFloat(min(max((now - lastInteraction - 3600) / 180, 0), 1))   // telaraña tras 1 h sin interacción; completa 3 min después
+            updateWeb(now)
             win.setFrameOrigin(NSPoint(x: center.x - W / 2, y: center.y))
             if bubble != nil && now > bubbleUntil { bubble = nil }
             updateBubble()
@@ -490,7 +505,7 @@ final class Pet: NSView {
             if (mood == .scared || mood == .happy) && now > until { enterLounge() }
             if media == .video && (mood == .lounge || mood == .chase) { mood = .watch }
             if media != .video && mood == .watch { enterLounge() }
-            if mood == .lounge || mood == .chase {
+            if (mood == .lounge || mood == .chase) && prank == nil {
                 if d < min(70, PetLook.reach) && mSpeed > 2500 && !napping { mood = .scared; until = now + 1.2; hopV = 5; say("!!", 1.2) }
                 else if d < PetLook.reach {                  // Ajustes → Apariencia → Reacciona al puntero
                     if napping { hopV = 4; say("!", 1) }     // lo despiertas al acercarte
@@ -499,12 +514,9 @@ final class Pet: NSView {
             }
         }
 
-        // Tela de araña: empieza a la hora sin interacción y se completa 3 min después
-        if mood == .chase || mood == .held || mood == .clean || thinking {
-            if webLevel > 0.3 { say("¡uf!", 1.2); hopV = 5 }   // se sacude la tela
-            lastInteraction = now
-        }
-        webLevel = CGFloat(min(max((now - lastInteraction - 3600) / 180, 0), 1))   // telaraña tras 1 h sin interacción; completa 3 min después
+        // Tela de araña: a los 45 min sin teclado ni mouse en todo el Mac (ver Support/Extras.swift)
+        if mood == .chase || mood == .held || mood == .clean || thinking { lastInteraction = now }
+        updateWeb(now)
 
         // Movimiento
         var goal: CGPoint?
@@ -560,6 +572,8 @@ final class Pet: NSView {
             }
         default: break
         }
+        // Travesura en curso: ella decide hacia dónde va
+        if prank != nil && mood != .held { (goal, speed) = prankStep(now, dt: dt) }
         // Mientras le preguntas algo, se sienta donde está y "busca" en su laptop
         if thinking && mood != .held && mood != .scared {
             goal = nil; sitting = true

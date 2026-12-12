@@ -53,6 +53,34 @@ enum RadialIcons {
         ".......##..",
         "........##.",
         ".........##"]
+    static let crayons = [
+        "..#..#..#..",
+        ".#o##o##o#.",
+        ".#o##o##o#.",
+        ".#o##o##o#.",
+        ".#o##o##o#.",
+        ".#o##o##o#.",
+        ".#########."]
+    static let web = [
+        "###########",
+        "##...#...#.",
+        "#.#..#..#..",
+        "#..#.#.#...",
+        "#...###....",
+        "#####o#....",
+        "#...###....",
+        "#..#.#.....",
+        "#.#..#....."]
+    static let parachute = [
+        "..ooooooo..",
+        ".oo###oo##.",
+        "#.........#",
+        ".#.......#.",
+        "..#.....#..",
+        "...#...#...",
+        "....###....",
+        "....###....",
+        "....#.#...."]
     static let sun = [
         ".....#.....",
         ".#.......#.",
@@ -360,14 +388,22 @@ final class RadialMenu: NSView {
             RadialItem(label: "Escritorio", text: "Esc", children: org("desk", "Escritorio")),
             RadialItem(label: "Descargas", text: "Desc", children: org("down", "Descargas"))])
 
+        let custom = !Offload.presets.contains(Offload.threshold)
+        let sizes = Offload.presets.map { v in
+            RadialItem(label: "Más de " + Offload.human(v), text: Offload.human(v), on: v == Offload.threshold, action: { p.setThreshold(v) })
+        } + [RadialItem(label: "Otro tamaño…", text: "…", note: custom ? "Ahora: \(Offload.human(Offload.threshold))" : nil,
+                        on: custom, action: { p.customThreshold() })]
         let files = RadialItem(label: "Archivos", icon: RadialIcons.folder, children: [
             RadialItem(label: "Ordenar escritorio por tipo", icon: RadialIcons.broom, enabled: !busy, note: busyNote, action: { p.tidyFromMenu() }),
             organize,
             RadialItem(label: "Colorear carpetas", icon: RadialIcons.brush, enabled: !busy, note: busyNote, action: { p.paintFromMenu() }),
             RadialItem(label: "Sugerir papelera", icon: RadialIcons.trash, enabled: !busy,
                        note: busyNote ?? "Lo que no abres hace más de \(Unused.days) días", action: { p.unusedFromMenu() }),
-            RadialItem(label: "Mandar pesados a la SD", icon: RadialIcons.card, enabled: !busy,
-                       note: busyNote ?? "Más de \(Offload.human(Offload.threshold)) (se cambia en Ajustes)", action: { p.offloadFromMenu() }),
+            RadialItem(label: "Tarjeta SD", icon: RadialIcons.card, note: "Mandar pesados de más de \(Offload.human(Offload.threshold))", children: [
+                RadialItem(label: "Mandar pesados a la SD", icon: RadialIcons.card, enabled: !busy,
+                           note: busyNote ?? "Más de \(Offload.human(Offload.threshold))", action: { p.offloadFromMenu() }),
+                RadialItem(label: "Tamaño mínimo", icon: RadialIcons.ruler, note: "Ahora: más de \(Offload.human(Offload.threshold))",
+                           children: sizes)]),
             RadialItem(label: "Limpiar caché", icon: RadialIcons.sparkle, enabled: !busy, note: busyNote, action: { p.cacheFromMenu() }),
             undo])
 
@@ -432,11 +468,6 @@ final class RadialMenu: NSView {
             RadialItem(label: "App por defecto", icon: RadialIcons.gear, note: "Ahora: \(Music.preferred.label)", children: apps)])
 
         // Ajustes (dormir/despertar está en la pill de la barra de arriba)
-        let custom = !Offload.presets.contains(Offload.threshold)
-        let sizes = Offload.presets.map { v in
-            RadialItem(label: "Más de " + Offload.human(v), text: Offload.human(v), on: v == Offload.threshold, action: { p.setThreshold(v) })
-        } + [RadialItem(label: "Otro tamaño…", text: "…", note: custom ? "Ahora: \(Offload.human(Offload.threshold))" : nil,
-                        on: custom, action: { p.customThreshold() })]
         let isApp = Bundle.main.bundleURL.pathExtension == "app"
         let login = SMAppService.mainApp.status == .enabled
         // Botonera de modelo: Haiku · Bajo · Medio · Alto · Sonnet (el esfuerzo en medio). Se ve como una fila en arco.
@@ -480,7 +511,10 @@ final class RadialMenu: NSView {
                     RadialItem(label: c.name, icon: PetLook.miniIcon, on: PetLook.colorID == c.id, action: {
                         PetLook.colorID = c.id; p.needsDisplay = true; p.onSleepChange?(p.sleepMode); p.say("✨", 1)
                     }, tint: c.body, eyes: c.eyes)
-                }, tint: PetLook.body, eyes: PetLook.eyes),
+                } + [RadialItem(label: "Otro color…", icon: RadialIcons.crayons, note: "Los lápices de macOS",
+                                on: PetLook.colorID == "propio", action: { ColorPicker.open(for: p) },
+                                tint: PetLook.colorID == "propio" ? PetLook.body : nil)],
+                           tint: PetLook.body, eyes: PetLook.eyes),
                 RadialItem(label: "Tamaño", text: "Aa", note: PetLook.sizes.first { $0.id == PetLook.sizeID }?.label,
                            children: PetLook.sizes.map { s in
                     RadialItem(label: s.label, text: s.label, on: PetLook.sizeID == s.id, action: {
@@ -515,8 +549,35 @@ final class RadialMenu: NSView {
                 if WritingField.wanted && !AXIsProcessTrusted() { WritingField.askPermission() }
                 p.say(WritingField.wanted ? "👀✍️" : "🙈", 1.5)
             }),
-            RadialItem(label: "Tamaño mínimo para la SD", icon: RadialIcons.ruler, note: "Ahora: más de \(Offload.human(Offload.threshold))",
-                       children: sizes),
+            RadialItem(label: "Por su cuenta", icon: RadialIcons.parachute,
+                       note: "Clima, travesuras y telaraña", children: [
+                RadialItem(label: "Clima", icon: RadialIcons.sun,
+                           note: Weather.city.map { "\($0.name) · \(Weather.morningHour) y \(Weather.nightHour) h" } ?? "Elige tu ciudad · datos de Open-Meteo.com",
+                           on: Weather.city != nil, children: [
+                    RadialItem(label: "Ciudad…", text: "Aa", note: Weather.city?.name ?? "Ninguna todavía", action: { p.askCity() }),
+                    RadialItem(label: "En la mañana", text: "\(Weather.morningHour) h", note: "El pronóstico de hoy", children: [7, 8, 9].map { h in
+                        RadialItem(label: "\(h):00", text: "\(h) h", on: Weather.morningHour == h, action: { Weather.morningHour = h; p.say("☀️ \(h):00", 1.2) })
+                    }),
+                    RadialItem(label: "En la noche", text: "\(Weather.nightHour) h", note: "El pronóstico de mañana", children: [20, 21, 22].map { h in
+                        RadialItem(label: "\(h):00", text: "\(h) h", on: Weather.nightHour == h, action: { Weather.nightHour = h; p.say("🌙 \(h):00", 1.2) })
+                    }),
+                    RadialItem(label: "Ver ahora", icon: RadialIcons.sun, enabled: Weather.city != nil, action: { p.weatherClock.showNow() }),
+                    RadialItem(label: "Quitar ciudad", icon: RadialIcons.trash, enabled: Weather.city != nil,
+                               note: "Deja de decirte el clima", action: { Weather.city = nil; p.say("ok", 1) }),
+                ]),
+                RadialItem(label: "Travesuras", icon: RadialIcons.parachute,
+                           note: Pranks.perDay == 0 ? "Apagadas" : "\(Pranks.perDay) al día: trote y paracaídas", on: Pranks.perDay > 0,
+                           children: Pranks.options.map { n in
+                    RadialItem(label: n == 0 ? "Ninguna" : "\(n) al día", text: "\(n)", on: Pranks.perDay == n,
+                               action: { Pranks.perDay = n; p.say(n == 0 ? "😇" : "😈", 1.2) })
+                } + [RadialItem(label: "Una ahora", icon: RadialIcons.parachute, note: "Para verla",
+                                action: { p.prankClock.go() })]),
+                RadialItem(label: Web.enabled ? "Telaraña: sí" : "Telaraña: no", icon: RadialIcons.web,
+                           note: "Le crece a los 45 min sin que uses el Mac", on: Web.enabled, action: {
+                    Web.enabled.toggle(); if !Web.enabled { p.webClock = 0; p.webLevel = 0 }
+                    p.say(Web.enabled ? "🕸️" : "🧹", 1.2)
+                })
+            ]),
             RadialItem(label: "Salir", icon: RadialIcons.door, action: { NSApp.terminate(nil) })])
 
         // De izquierda a derecha

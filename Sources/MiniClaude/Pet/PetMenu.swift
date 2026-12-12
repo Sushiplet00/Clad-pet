@@ -146,6 +146,10 @@ extension Pet {
 
     override func mouseUp(with e: NSEvent) {
         if justWoke { justWoke = false; return }
+        if prank != nil {                             // en plena travesura: si está en el aire, abre el paracaídas
+            prankReleased()
+            if prank != nil { mood = .lounge; return }
+        }
         mood = .happy; until = CACurrentMediaTime() + 1.5; hopV = 5
         say(dragged ? "wiii" : "♥", 1.5)
         clamp()
