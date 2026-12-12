@@ -449,7 +449,7 @@ extension Pet {
     func startAgendaSave(_ plan: Agenda.Plan, done: @escaping (String) -> Void) {
         if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
         guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
-        startBackground(.box, "📅", work: {
+        startBackground(.laptop, "📅", work: {
             let r = Agenda.save(plan.events)
             if !r.state.isEmpty { return r.state }
             if !r.saved.isEmpty { Agenda.push(r.saved) }
@@ -464,7 +464,7 @@ extension Pet {
         if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
         guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
         guard Agenda.canUndo else { done("No hay eventos que yo haya agregado para quitar."); return }
-        startBackground(.box, "📅", work: {
+        startBackground(.laptop, "📅", work: {
             guard let r = Agenda.undoLast() else { return "No pude abrir el Calendario para quitar los eventos." }
             return "Quité \(r.removed) evento(s) que había agregado." + (r.kept > 0 ? " \(r.kept) los dejé porque ya no estaban o los cambiaste." : "")
                 + (Agenda.canUndo ? " Todavía puedo deshacer una tanda anterior." : "")

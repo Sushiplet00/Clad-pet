@@ -10,6 +10,9 @@ extension Pet {
         if sleepMode { wakeUp(); justWoke = true; return }    // el clic izquierdo lo despierta
         let m = NSEvent.mouseLocation
         dragOffset = CGPoint(x: m.x - center.x, y: m.y - center.y)
+        // Si estaba trabajando, lo puedes mover, pero al soltarlo sigue: antes perdía la tarea a medias
+        // (la escoba quedaba sin terminar, no llegaba el "¡Listo!" y no se guardaba el registro para deshacer)
+        if mood == .clean { grabbedWhileWorking = true }
         dragged = false; mood = .held; say("!", 30)
     }
 
@@ -149,6 +152,14 @@ extension Pet {
         if prank != nil {                             // en plena travesura: si está en el aire, abre el paracaídas
             prankReleased()
             if prank != nil { mood = .lounge; return }
+        }
+        if grabbedWhileWorking {
+            grabbedWhileWorking = false
+            clamp()
+            mood = .clean; tidyOrigin = center; hopV = 3
+            say(dragged ? "wiii" : "¡trabajando!", 1.2)
+            if !dragged && dictation.listening { dictation.stop() }
+            return
         }
         mood = .happy; until = CACurrentMediaTime() + 1.5; hopV = 5
         say(dragged ? "wiii" : "♥", 1.5)
