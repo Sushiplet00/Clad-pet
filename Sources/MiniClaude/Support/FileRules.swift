@@ -48,6 +48,7 @@ enum Watched {
     /// Destinos que escribiste tú (reglas y "Sobre ti"): ahí sí puede dejar archivos aunque no estén vigilados
     static var userDestinations: [String] {
         Rules.current.rules.map { norm($0.dest) } + (Profile.current?.destinations.values.map { norm(URL(fileURLWithPath: $0)) } ?? [])
+            + Learned.destinations.map { norm($0) }
     }
 
     /// La última revisión antes de mover: el archivo sale de una carpeta vigilada, y llega a una vigilada

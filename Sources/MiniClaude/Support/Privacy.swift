@@ -1,4 +1,5 @@
 import Cocoa
+import UniformTypeIdentifiers
 
 // MARK: - Privacidad y memoria: qué guarda Clad en este Mac, qué sale de él y a quién
 // Regla de Chris: lo que Clad lee, observa o escucha no se guarda. Lo único guardado es lo que tú declaras
@@ -95,11 +96,41 @@ final class SettingsButton: NSButton {
 
 final class SettingsPage: NSView { override var isFlipped: Bool { true } }
 
+/// Fila que recibe archivos arrastrados desde el Finder (los ejemplos de una categoría)
+final class SettingsDropRow: NSStackView {
+    var onDrop: (([URL]) -> Void)?
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        orientation = .horizontal; spacing = 6; alignment = .centerY
+        registerForDraggedTypes([.fileURL])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func urls(_ s: NSDraggingInfo) -> [URL] {
+        (s.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
+            .filter(Learned.isImage)
+    }
+    override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation {
+        guard !urls(s).isEmpty else { return [] }
+        wantsLayer = true; layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
+        return .copy
+    }
+    override func draggingExited(_ s: NSDraggingInfo?) { layer?.backgroundColor = nil }
+    override func performDragOperation(_ s: NSDraggingInfo) -> Bool {
+        layer?.backgroundColor = nil
+        let u = urls(s)
+        guard !u.isEmpty else { return false }
+        DispatchQueue.main.async { [weak self] in self?.onDrop?(u) }     // la ventana se redibuja: después de soltar
+        return true
+    }
+}
+
 final class SettingsWindow: NSObject, NSWindowDelegate {
     static let shared = SettingsWindow()
 
     enum Section: String, CaseIterable {
-        case privacy = "Privacidad y memoria"
+        case taught = "Lo que me enseñaste"
+        case privacy = "Privacidad"
     }
 
     let panel: NSPanel
@@ -177,6 +208,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
         let views: [NSView]
         switch current {
+        case .taught: views = taughtPage()
         case .privacy: views = privacyPage()
         }
         let stack = NSStackView(views: views)
@@ -257,13 +289,14 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     // MARK: Privacidad y memoria
 
     func privacyPage() -> [NSView] {
-        var v: [NSView] = [title("Privacidad y memoria")]
+        var v: [NSView] = [title("Privacidad")]
 
         // 1. Qué recuerda
         v.append(heading("Qué recuerda Clad"))
         v.append(para("Entre una conversación y otra, nada. El chat recuerda lo que van hablando solo mientras está abierto, "
             + "en la memoria de Clad; al cerrarlo se olvida y no queda escrito en ningún lado. "
-            + "Lo único que sabe de ti es lo que tú escribiste en Sobre ti y en tus reglas para ordenar."))
+            + "Lo único que sabe de ti es lo que tú escribiste en Sobre ti y en tus reglas para ordenar, "
+            + "y las categorías que le enseñaste con ejemplos (en \"Lo que me enseñaste\")."))
 
         // 2. Qué sale del Mac
         v.append(heading("Qué sale de tu Mac"))
@@ -275,7 +308,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         } else { now = "Ahora usas \(AI.provider.title): lo que pides con IA se procesa en este Mac y no sale de aquí." }
         v.append(para(now))
         if aiEnabled && AI.isClaude {
-            v.append(row([button("Revisar si entrenan con tus datos (claude.ai)") { NSWorkspace.shared.open(Privacy.accountPrivacyURL) }]))
+            v.append(row([button("Revisar si entrenan con tus datos (claude.ai)") { _ = NSWorkspace.shared.open(Privacy.accountPrivacyURL) }]))
         }
         v.append(para("Con Claude Code, esto es lo que le llega en cada caso:\n"
             + "• Chat: lo que escribes, lo que llevan hablando en esa ventana, tu nombre y Sobre ti.\n"
@@ -286,7 +319,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             + "• Ordenar correos: remitente, asunto y fecha.  • Agenda: tus eventos y recordatorios de la semana.\n"
             + "• Música: los nombres de tus playlists y la canción que suena.  • Dictado: el texto, si pides ordenarlo o resumirlo (el audio nunca).\n"
             + "• 💡 revisar: el párrafo que estabas escribiendo, solo si aceptas.\n"
-            + "Nunca salen: el contenido de tus archivos, tus fotos, el audio, tus carpetas frecuentes ni tus reglas.", small: true))
+            + "Nunca salen: el contenido de tus archivos, tus fotos (tampoco tus ejemplos: se comparan en este Mac), el audio, "
+            + "tus carpetas frecuentes ni tus reglas.", small: true))
         v.append(para("Sin IA o con un modelo de este Mac, lo único que sale es: el nombre de tu ciudad y sus coordenadas a Open-Meteo "
             + "para el clima, y la página que pides resumir (Clad la descarga, así que ese sitio ve tu conexión).", small: true))
         v.append(para("Mediciones de uso, reportes de errores y encuestas de Claude Code: apagados siempre que Clad lo usa.", small: true))
@@ -326,6 +360,16 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             }
             v.append(fileRow(f.title + (size.map { " · " + $0 } ?? " · vacío"), f.what, buttons: buttons))
         }
+        let cats = Learned.all
+        v.append(fileRow("Lo que me enseñaste" + (cats.isEmpty ? " · nada" : " · \(cats.count) categoría(s)"),
+                         "Una carpeta por categoría con copias chicas de tus ejemplos (JPEG de 512 px) y, si elegiste, la carpeta de destino en destino.txt.",
+                         buttons: cats.isEmpty ? [] : [
+            button("Ver") { _ = NSWorkspace.shared.open(Learned.dir) },
+            button("Borrar") { [weak self] in
+                self?.confirm("¿Olvidar las \(cats.count) categorías?", "Se borran tus ejemplos guardados en Clad (tus fotos originales no se tocan).", "Olvidar") {
+                    _ = Learned.forgetAll()
+                }
+            }]))
         let old = Privacy.oldChats
         v.append(fileRow("Conversaciones viejas del chat" + (old.isEmpty ? " · ninguna" : " · \(old.count)"),
                          "Antes de este cambio, Claude Code guardaba cada conversación del chat en texto plano por 30 días "
@@ -340,8 +384,131 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             }]))
         v.append(fileRow("Preferencias", "Color, tamaño, IA elegida, ciudad del clima, carpetas vigiladas, interruptores. "
                          + "Las guarda macOS para Clad (local.miniclaude).", buttons: []))
-        v.append(row([button("Abrir la carpeta de Clad") { NSWorkspace.shared.open(supportDir) }]))
+        v.append(row([button("Abrir la carpeta de Clad") { _ = NSWorkspace.shared.open(supportDir) }]))
         return v
+    }
+
+    // MARK: Lo que me enseñaste
+
+    func taughtPage() -> [NSView] {
+        var v: [NSView] = [title("Lo que me enseñaste")]
+        v.append(para("Crea una categoría, dale unos ejemplos (arrástralos o elígelos) y dime a qué carpeta va. Después, en "
+            + "Archivos → Organizar → una carpeta → Imágenes con lo que me enseñaste, comparo cada imagen suelta con tus ejemplos y "
+            + "te muestro el plan. Nada se mueve sin tu sí y todo se puede deshacer."))
+        v.append(para("Lo comparo con la visión de Apple, en este Mac: tus fotos no salen. Funciona bien con cosas que se ven bastante "
+            + "distintas: capturas de pantalla, documentos y recibos, fotos de una pantalla, paisajes, comida. Con cosas parecidas entre sí "
+            + "(dos personas, dos mascotas del mismo color) me voy a equivocar; lo que no se parece claramente a una sola categoría lo dejo "
+            + "donde está. Mínimo \(Learned.minExamples) ejemplos; mejor 5 a 10 variados.", small: true))
+        let cats = Learned.all
+        if cats.isEmpty { v.append(para("Todavía no me enseñas nada.", small: true)) }
+        for c in cats { v.append(categoryBox(c)) }
+        v.append(row([button("Nueva categoría…") { [weak self] in self?.newCategory() }]))
+        return v
+    }
+
+    func categoryBox(_ c: Learned.Category) -> NSView {
+        let name = NSTextField(labelWithString: c.name); name.font = .systemFont(ofSize: 13, weight: .semibold)
+        let goes = c.dest.map { "Va a " + ($0.path.replacingOccurrences(of: Watched.home.path, with: "~")) }
+            ?? "Va a una carpeta «\(c.name)» dentro de la carpeta que ordenes"
+        let count = c.examples.count < Learned.minExamples
+            ? "\(c.examples.count) ejemplo(s): faltan \(Learned.minExamples - c.examples.count) para usarla"
+            : "\(c.examples.count) ejemplos"
+        let info = para(count + " · " + goes, small: true)
+
+        let thumbs = SettingsDropRow()
+        thumbs.onDrop = { [weak self] urls in self?.teach(urls, to: c) }
+        for u in c.examples.prefix(10) {
+            let iv = NSImageView(image: NSImage(contentsOf: u) ?? NSImage())
+            iv.imageScaling = .scaleProportionallyUpOrDown
+            iv.wantsLayer = true; iv.layer?.cornerRadius = 4; iv.layer?.masksToBounds = true
+            iv.widthAnchor.constraint(equalToConstant: 52).isActive = true
+            iv.heightAnchor.constraint(equalToConstant: 52).isActive = true
+            iv.unregisterDraggedTypes()                    // que el arrastre lo reciba la fila, no la miniatura
+            thumbs.addArrangedSubview(iv)
+        }
+        if c.examples.count > 10 { thumbs.addArrangedSubview(para("+\(c.examples.count - 10)", small: true)) }
+        let hint = para(c.examples.isEmpty ? "Arrastra aquí fotos de ejemplo" : "Arrastra más aquí", small: true)
+        thumbs.addArrangedSubview(hint)
+
+        let buttons = row([
+            button("Agregar ejemplos…") { [weak self] in self?.pickExamples(for: c) },
+            button("Carpeta de destino…") { [weak self] in self?.pickDestination(for: c) },
+            button("Ver ejemplos") { _ = NSWorkspace.shared.open(c.folder) },
+            button("Olvidar") { [weak self] in
+                self?.confirm("¿Olvidar «\(c.name)»?", "Se borran los ejemplos guardados en Clad. Tus fotos originales no se tocan.", "Olvidar") {
+                    _ = Learned.forget(c)
+                }
+            }])
+        let box = NSStackView(views: [name, info, thumbs, buttons])
+        box.orientation = .vertical; box.alignment = .leading; box.spacing = 6
+        box.edgeInsets = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
+        box.wantsLayer = true
+        box.layer?.cornerRadius = 8
+        box.layer?.borderWidth = 1
+        box.layer?.borderColor = NSColor.separatorColor.cgColor
+        thumbs.heightAnchor.constraint(greaterThanOrEqualToConstant: 56).isActive = true
+        for x in [info, thumbs] { x.widthAnchor.constraint(equalTo: box.widthAnchor, constant: -24).isActive = true }
+        return box
+    }
+
+    func newCategory() {
+        let a = NSAlert()
+        a.messageText = "Nueva categoría"
+        a.informativeText = "Ponle el nombre que quieras. Si no eliges otra carpeta, ese nombre es también el de la carpeta adonde van."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = "Ej.: Recibos, Capturas, Pizarras"
+        a.accessoryView = field
+        a.addButton(withTitle: "Crear")
+        a.addButton(withTitle: "Cancelar")
+        a.window.initialFirstResponder = field
+        a.beginSheetModal(for: panel) { [weak self] r in
+            guard let self, r == .alertFirstButtonReturn else { return }
+            switch Learned.create(field.stringValue) {
+            case .success(let c): self.render(); self.pickExamples(for: c)
+            case .failure(let e): self.pet?.say(e.message, 2.5); self.render()
+            }
+        }
+    }
+
+    func pickExamples(for c: Learned.Category) {
+        let op = NSOpenPanel()
+        op.allowsMultipleSelection = true
+        op.canChooseDirectories = false
+        op.allowedContentTypes = [.image]
+        op.message = "Elige fotos de ejemplo para «\(c.name)» (mejor 5 a 10, variadas)"
+        op.prompt = "Enseñar"
+        op.beginSheetModal(for: panel) { [weak self] r in
+            guard r == .OK else { return }
+            self?.teach(op.urls, to: c)
+        }
+    }
+
+    func teach(_ urls: [URL], to c: Learned.Category) {
+        // Releer la categoría: puede haber cambiado desde que se dibujó la ventana
+        let fresh = Learned.all.first { $0.name == c.name } ?? c
+        let r = Learned.teach(urls, to: fresh)
+        render()
+        if !r.failed.isEmpty {
+            let a = NSAlert()
+            a.messageText = r.added > 0 ? "Guardé \(r.added) ejemplo(s); \(r.failed.count) no" : "No pude guardar esos ejemplos"
+            a.informativeText = "Solo sirven imágenes que macOS pueda abrir:\n" + r.failed.prefix(8).joined(separator: "\n")
+            a.beginSheetModal(for: panel, completionHandler: nil)
+        } else if r.added > 0 {
+            pet?.say("👀 aprendido", 1.5)
+        }
+    }
+
+    func pickDestination(for c: Learned.Category) {
+        let op = NSOpenPanel()
+        op.canChooseDirectories = true
+        op.canChooseFiles = false
+        op.canCreateDirectories = true
+        op.message = "¿A qué carpeta van las imágenes de «\(c.name)»? (Cancelar = una carpeta «\(c.name)» donde estén)"
+        op.prompt = "Elegir"
+        op.beginSheetModal(for: panel) { [weak self] r in
+            Learned.setDestination(r == .OK ? op.url : nil, for: c)
+            self?.render()
+        }
     }
 
     func windowWillClose(_ notification: Notification) { pet?.updateBubble() }

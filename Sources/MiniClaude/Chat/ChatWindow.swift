@@ -435,6 +435,12 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             return
         }
         if Unused.isRequest(q) { proposeUnused(); return }
+        if Learned.isRequest(q) {
+            guard let root = Organize.root(named: f) else {
+                append("Clad", "Esa carpeta no está entre tus carpetas vigiladas (\(Unused.rootNames)), así que no muevo nada ahí.", orange); return
+            }
+            proposeLearned(root); return
+        }
         if let o = Organize.parse(q) {
             guard let root = o.root else {
                 append("Clad", Organize.roots.isEmpty
@@ -891,6 +897,36 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
     }
 
+    /// Ordena las imágenes sueltas con las categorías que le enseñaste (visión de Apple, en este Mac)
+    func proposeLearned(_ root: (name: String, url: URL)) {
+        let cats = Learned.ready
+        guard !cats.isEmpty else {
+            append("Clad", Learned.all.isEmpty
+                   ? "Todavía no me enseñas ninguna categoría. Te abrí la ventana: crea una, dale unos ejemplos y vuelve a pedírmelo."
+                   : "Tus categorías necesitan al menos \(Learned.minExamples) ejemplos cada una. Te abrí la ventana para agregarlos.", orange)
+            pet.openSettings(.taught); return
+        }
+        let files = Array(Organize.looseFiles(in: root.url).prefix(Organize.maxFiles)).filter(Learned.isImage)
+        guard !files.isEmpty else { append("Clad", "\(root.name) no tiene imágenes sueltas ✨", orange); return }
+        input.isEnabled = false
+        pet.thinking = true
+        append("Clad", "Comparo las \(files.count) imágenes sueltas de \(root.name) con tus ejemplos (\(cats.map { $0.name }.joined(separator: ", "))). Lo hago en este Mac: no sale ninguna foto…", orange)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let r = Learned.plan(files, categories: cats)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.pet.thinking = false
+                self.input.isEnabled = true
+                self.panel.makeFirstResponder(self.input)
+                var note: [String] = []
+                if r.unsure > 0 { note.append("\(r.unsure) no se parecían lo suficiente a ninguna categoría (o se parecían a dos), así que quedan donde están.") }
+                if r.unreadable > 0 { note.append("\(r.unreadable) no las pude leer.") }
+                self.showOrganizePlan(.init(root: root.url, rootName: root.name, groups: r.groups, byAI: false, mode: .learned),
+                                      note: note.isEmpty ? nil : note.joined(separator: " "))
+            }
+        }
+    }
+
     func showOrganizePlan(_ plan: Organize.Plan, note: String?) {
         var msg = note.map { $0 + "\n" } ?? ""
         guard !plan.groups.isEmpty else {
@@ -903,7 +939,8 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if plan.groups.count > 12 { rows.append(("…y \(plan.groups.count - 12) carpetas más", plan.groups.dropFirst(12).reduce(0) { $0 + $1.files.count })) }
         let ruled = plan.groups.filter { $0.dest != nil }.reduce(0) { $0 + $1.files.count }
         appendCard(title: plan.mode == .rules ? "Tus reglas" : "Ordenar " + plan.rootName, total: total, rows: rows, undoable: true,
-                   extra: (plan.mode != .rules && ruled > 0 ? "Las filas con → siguen tus reglas. " : "") + "Lo demás queda donde está.")
+                   extra: (plan.mode == .learned && ruled > 0 ? "Las filas con → van a la carpeta que elegiste. "
+                          : plan.mode != .rules && ruled > 0 ? "Las filas con → siguen tus reglas. " : "") + "Lo demás queda donde está.")
         pendingOrganize = plan
         pet.say("?", 2)
     }
