@@ -5,7 +5,7 @@ import Darwin
 // MARK: - Radio Claude FM (prueba medida)
 //
 // Claude FM es la transmisión lo-fi en vivo de Anthropic en YouTube. Se reproduce con el reproductor oficial de
-// YouTube (IFrame API) dentro de un panel chico de Clad, sin abrir el navegador.
+// YouTube (IFrame API) en un mini reproductor de Clad (video de 200×200 + ficha), sin abrir el navegador.
 //
 // Reglas de esta prueba:
 // - El reproductor se VE (mínimo 200×200, como piden las políticas de YouTube): no hay reproductor escondido.
@@ -35,6 +35,8 @@ final class Radio: NSObject, NSWindowDelegate, WKScriptMessageHandler {
     private var web: WKWebView?
     private var meterLabel: NSTextField?
     private var statusLabel: NSTextField?
+    private var liveLabel: NSTextField?
+    private var titleLabel: NSTextField?
     private weak var pet: Pet?
     private var timer: Timer?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -59,8 +61,12 @@ final class Radio: NSObject, NSWindowDelegate, WKScriptMessageHandler {
             }
         }
 
-        let videoW: CGFloat = 356, videoH: CGFloat = 200, strip: CGFloat = 64
-        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: videoW, height: videoH + strip),
+        // Mini reproductor: el video en el mínimo que permite YouTube (200×200) y al lado la ficha con lo que suena.
+        // No se tapa ni se esconde: las políticas cuentan tapar el reproductor igual que esconderlo (III.I.6, III.I.9).
+        // Con un reproductor chico, YouTube elige solo una calidad baja: es la única forma de bajarla que permite
+        // (setPlaybackQuality no hace nada desde 2019).
+        let side: CGFloat = 200, cardW: CGFloat = 190, totalW = side + cardW
+        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: totalW, height: side),
                         styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel], backing: .buffered, defer: false)
         p.title = "📻 Claude FM"
         p.level = .floating
@@ -74,26 +80,36 @@ final class Radio: NSObject, NSWindowDelegate, WKScriptMessageHandler {
         config.websiteDataStore = .nonPersistent()            // sin cookies ni caché en disco
         config.mediaTypesRequiringUserActionForPlayback = []   // el panel ya está a la vista cuando empieza
         config.userContentController.add(WeakHandler(self), name: "radio")
-        let w = WKWebView(frame: NSRect(x: 0, y: strip, width: videoW, height: videoH), configuration: config)
-        w.autoresizingMask = [.width, .height]
+        let w = WKWebView(frame: NSRect(x: 0, y: 0, width: side, height: side), configuration: config)
 
-        let status = NSTextField(labelWithString: "Conectando…")
-        status.font = .systemFont(ofSize: 11, weight: .medium)
-        status.frame = NSRect(x: 10, y: 42, width: videoW - 100, height: 16)
+        let x = side + 10, cw = cardW - 18
+        let live = NSTextField(labelWithString: "● CONECTANDO")
+        live.font = .systemFont(ofSize: 10, weight: .bold)
+        live.textColor = .secondaryLabelColor
+        live.frame = NSRect(x: x, y: side - 24, width: cw, height: 14)
+        let title = NSTextField(wrappingLabelWithString: "Claude FM")
+        title.font = .systemFont(ofSize: 12, weight: .semibold)
+        title.maximumNumberOfLines = 3
+        title.lineBreakMode = .byTruncatingTail
+        title.frame = NSRect(x: x, y: side - 74, width: cw, height: 46)
+        let status = NSTextField(labelWithString: "Claude en YouTube")
+        status.font = .systemFont(ofSize: 10)
+        status.textColor = .secondaryLabelColor
+        status.frame = NSRect(x: x, y: side - 92, width: cw, height: 14)
         let m = NSTextField(wrappingLabelWithString: "Midiendo el costo…")
-        m.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+        m.font = .monospacedDigitSystemFont(ofSize: 9.5, weight: .regular)
         m.textColor = .secondaryLabelColor
-        m.frame = NSRect(x: 10, y: 4, width: videoW - 20, height: 32)
+        m.frame = NSRect(x: x, y: 40, width: cw, height: 54)
         let off = NSButton(title: "Apagar", target: self, action: #selector(offClicked))
         off.bezelStyle = .rounded
-        off.frame = NSRect(x: videoW - 86, y: 36, width: 76, height: 26)
+        off.frame = NSRect(x: x - 4, y: 8, width: cw + 8, height: 26)
 
-        let content = NSView(frame: NSRect(x: 0, y: 0, width: videoW, height: videoH + strip))
-        content.addSubview(w); content.addSubview(status); content.addSubview(m); content.addSubview(off)
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: totalW, height: side))
+        for v in [w, live, title, status, m, off] as [NSView] { content.addSubview(v) }
         p.contentView = content
         p.setFrameOrigin(Radio.panelOrigin(for: p.frame.size, near: pet))
 
-        panel = p; web = w; meterLabel = m; statusLabel = status
+        panel = p; web = w; meterLabel = m; statusLabel = status; liveLabel = live; titleLabel = title
         p.orderFrontRegardless()          // primero se ve, después suena (las políticas no dejan autoplay sin ver el reproductor)
         w.loadHTMLString(Radio.html(video: Radio.videoID), baseURL: URL(string: Radio.origin + "/"))
 
@@ -102,7 +118,7 @@ final class Radio: NSObject, NSWindowDelegate, WKScriptMessageHandler {
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.tick() }
         watch()
         pet.say("📻 Claude FM", 2)
-        report("📻 Pongo Claude FM en un panel chico. Abajo ves cuánta memoria y CPU gasta. Para apagarla: Apagar, la × o \"apaga la radio\".")
+        report("📻 Pongo Claude FM en un mini reproductor. Al lado del video ves qué suena y cuánta memoria y CPU gasta. Para apagarla: Apagar, la × o \"apaga la radio\".")
     }
 
     // MARK: Apagar (destruye el motor web)
@@ -121,7 +137,7 @@ final class Radio: NSObject, NSWindowDelegate, WKScriptMessageHandler {
             w.loadHTMLString("", baseURL: nil)
             w.removeFromSuperview()
         }
-        web = nil; meterLabel = nil; statusLabel = nil; panel = nil
+        web = nil; meterLabel = nil; statusLabel = nil; liveLabel = nil; titleLabel = nil; panel = nil
         p.delegate = nil
         if !closing { p.close() }
         p.contentView = nil
@@ -173,9 +189,16 @@ final class Radio: NSObject, NSWindowDelegate, WKScriptMessageHandler {
         let value = (body["value"] as? NSNumber)?.intValue ?? -99
         switch kind {
         case "state":
-            let names = [-1: "Cargando…", 0: "Terminó la transmisión", 1: "▶︎ Sonando en vivo", 2: "En pausa (toca Apagar para liberar memoria)",
-                         3: "Cargando…", 5: "Listo"]
-            statusLabel?.stringValue = names[value] ?? "…"
+            let names = [-1: "● CARGANDO", 0: "■ TERMINÓ", 1: "● EN VIVO", 2: "❚❚ EN PAUSA", 3: "● CARGANDO", 5: "● LISTO"]
+            liveLabel?.stringValue = names[value] ?? "…"
+            liveLabel?.textColor = value == 1 ? .systemRed : .secondaryLabelColor
+        case "title":
+            if let t = body["value"] as? String, !t.isEmpty { titleLabel?.stringValue = t }
+        case "quality":
+            // Lo que YouTube eligió para este tamaño: sirve para comprobar que el video va en calidad baja
+            let q = body["value"] as? String ?? ""
+            let names = ["tiny": "144p", "small": "240p", "medium": "360p", "large": "480p", "hd720": "720p", "hd1080": "1080p"]
+            statusLabel?.stringValue = "Claude en YouTube · video \(names[q] ?? q)"
         case "error":
             let why: String
             switch value {
@@ -184,7 +207,8 @@ final class Radio: NSObject, NSWindowDelegate, WKScriptMessageHandler {
             case 153: why = "YouTube rechazó el reproductor por no identificarse (error 153). Avísale a Claude Code: hay que revisar el origen del reproductor."
             default: why = "El reproductor de YouTube falló (error \(value))."
             }
-            statusLabel?.stringValue = "Error \(value)"
+            liveLabel?.stringValue = "✕ ERROR \(value)"
+            liveLabel?.textColor = .systemRed
             report?(why)
             pet?.say("📻 ✕", 2)
         default: break
@@ -205,9 +229,11 @@ final class Radio: NSObject, NSWindowDelegate, WKScriptMessageHandler {
         function post(k,v){try{window.webkit.messageHandlers.radio.postMessage({kind:k,value:(v===undefined?null:v)})}catch(e){}}
         function onYouTubeIframeAPIReady(){
           new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',
-            playerVars:{autoplay:1,playsinline:1,rel:0,origin:'\(origin)'},
+            playerVars:{autoplay:1,playsinline:1,rel:0,controls:0,fs:0,disablekb:1,origin:'\(origin)'},
             events:{onReady:function(e){e.target.playVideo();post('ready')},
-                    onStateChange:function(e){post('state',e.data)},
+                    onStateChange:function(e){post('state',e.data);
+                      if(e.data===1){try{post('title',e.target.getVideoData().title)}catch(x){}}},
+                    onPlaybackQualityChange:function(e){post('quality',e.data)},
                     onError:function(e){post('error',e.data)}}});
         }
         </script>
@@ -248,7 +274,7 @@ final class Radio: NSObject, NSWindowDelegate, WKScriptMessageHandler {
         if isOn {
             return [RadialItem(label: "Apagar radio", text: "FM", note: meter.short, on: true, action: { [weak self] in self?.stop() })]
         }
-        return [RadialItem(label: "Radio Claude FM", text: "FM", note: "Lo-fi en vivo en un panel chico; mide su costo",
+        return [RadialItem(label: "Radio Claude FM", text: "FM", note: "Lo-fi en vivo en un mini reproductor; mide su costo",
                            action: { [weak self, weak p] in
                                guard let self = self, let p = p else { return }
                                self.start(pet: p) { [weak p] in p?.report($0) }
@@ -346,8 +372,10 @@ struct RadioMeter {
 
     var line: String {
         guard lastTime > 0, samples > 0 else { return "Midiendo el costo…" }
-        return "Radio ahora: \(RadioMeter.mb(memory)) · CPU \(Int(cpu.rounded())) % · \(procs) procesos web\n"
-            + "Promedio \(Int(average.rounded())) % · máx \(RadioMeter.mb(peakMemory)) · Clad (app): \(RadioMeter.mb(cladMemory)), \(Int(cladCPU.rounded())) %"
+        return "Ahora: \(RadioMeter.mb(memory)) · \(Int(cpu.rounded())) % CPU\n"
+            + "Prom. \(Int(average.rounded())) % · máx \(RadioMeter.mb(peakMemory))\n"
+            + "Clad: \(RadioMeter.mb(cladMemory)) · \(Int(cladCPU.rounded())) %\n"
+            + "\(procs) procesos web"
     }
     var short: String { samples == 0 ? "Midiendo…" : "\(RadioMeter.mb(memory)) · CPU \(Int(cpu.rounded())) %" }
     var summary: String {
