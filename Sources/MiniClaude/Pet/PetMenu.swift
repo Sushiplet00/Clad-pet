@@ -101,7 +101,7 @@ extension Pet {
         guard let u = sender.representedObject as? URL, Watched.problem(with: u, current: Watched.saved) == nil else { return }
         Watched.saved = Watched.saved + [u.standardizedFileURL]
         say("👀", 1.5)
-        report("Ahora vigilo \(Watched.name(u)): ahí puedo ordenar, organizar y sugerir papelera. Se quita en Archivos → Organizar → Reglas y carpetas.")
+        report("Ahora vigilo \(Watched.name(u)): ahí puedo ordenar, organizar y sugerir papelera. Se quita en Ajustes → Archivos.")
     }
 
     @objc func dropTrash(_ sender: NSMenuItem) {
@@ -129,7 +129,7 @@ extension Pet {
             var msg = "🗑️ Mandé a la papelera: " + trashed.map { $0.0.lastPathComponent }.prefix(8).joined(separator: ", ")
                 + (trashed.count > 8 ? " y \(trashed.count - 8) más." : ".")
             if !failed.isEmpty { msg += "\nNo pude con: " + failed.joined(separator: ", ") + " (puede que estén en uso o sin permiso)." }
-            if !trashed.isEmpty { msg += "\nSi te arrepientes: clic derecho → Archivos → Lo último que hice." }
+            if !trashed.isEmpty { msg += "\nSi te arrepientes: clic derecho → Clad → Lo último que hice." }
             self.mood = .happy; self.until = now + 1.5; self.hopV = 5
             self.say(trashed.isEmpty ? "?" : "✨", 2)
             done(msg)
@@ -230,7 +230,7 @@ extension Pet {
 
     /// Archivos → Lo último que hice
     @objc func historyFromMenu() { HistoryWindow.shared.show(pet: self) }
-    /// Archivos → Organizar → Reglas y carpetas
+    /// Ajustes → Archivos
     @objc func rulesFromMenu() { RulesWindow.shared.show(pet: self) }
     /// Archivos → Organizar → Aplicar mis reglas
     @objc func applyRulesFromMenu() {
@@ -270,6 +270,27 @@ extension Pet {
         openChat()
         chat.append("Tú", "🗂️ Organizar \(title)", .secondaryLabelColor)
         chat.proposeOrganize(root, mode: mode)
+    }
+
+    /// Archivos → Ordenar <carpeta>: con el modo elegido en Ajustes → Archivos (tus reglas siempre van primero)
+    func orderFromMenu(_ root: (name: String, url: URL)) {
+        switch Organize.preferred {
+        case .type:
+            // El Escritorio va por el camino de siempre: ahí valen los destinos por tipo de Sobre ti
+            if Watched.norm(root.url) == Watched.norm(Tidy.desktop) { tidyFromMenu() }
+            else { startTidy(in: [root.url]) { [weak self] in self?.report($0) } }
+        case .project: organizeFromMenu(root, mode: .project, title: "\(root.name.lowercased()) por proyecto")
+        case .date: organizeFromMenu(root, mode: .date, title: "\(root.name.lowercased()) por fecha")
+        case .learned: organizeLearnedFromMenu(root)
+        }
+    }
+
+    /// Archivos → Ordenar… (más de dos carpetas vigiladas): pregunta cuál en un diálogo y la ordena igual que el botón
+    func orderAskFromMenu() {
+        let roots = Organize.roots
+        guard let name = pick("¿Qué carpeta ordeno? (" + Organize.preferred.label.lowercased() + ")", roots.map { $0.name }, current: nil),
+              let root = roots.first(where: { $0.name == name }) else { return }
+        orderFromMenu(root)
     }
 
     @objc func unusedFromMenu() { openChat(); chat.proposeUnused() }

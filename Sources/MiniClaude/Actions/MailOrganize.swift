@@ -269,7 +269,7 @@ extension Pet {
             if !moved.isEmpty { MailOrganize.push(moved) }
             var msg = "¡Listo! Moví \(moved.count) correo(s)."
             if moved.count < plan.moves.count { msg += " \(plan.moves.count - moved.count) ya no estaban en la bandeja de entrada o no pude moverlos, así que los dejé." }
-            if !moved.isEmpty { msg += "\nPara devolverlos: clic derecho → Mi día → Deshacer orden de correos (o \"deshaz el orden de los correos\")." }
+            if !moved.isEmpty { msg += "\nPara devolverlos: clic derecho → Clad → Lo último que hice (o \"deshaz el orden de los correos\")." }
             return msg
         }, done: done)
     }

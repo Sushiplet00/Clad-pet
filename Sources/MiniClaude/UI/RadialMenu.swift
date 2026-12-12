@@ -375,71 +375,43 @@ final class RadialMenu: NSView {
 
     // MARK: Qué hay en cada burbuja (se arma de nuevo cada vez que se abre, con el estado del momento)
 
+    /// Regla de Chris (2026-12-12): el radial es solo para acciones de uno o dos clics. Seis burbujas, un solo nivel
+    /// de abanico y como mucho 6 por abanico. La configuración vive en la ventana de Ajustes (SettingsWindow).
     func buildItems() -> [RadialItem] {
         let p = pet
         let busy = p.mood == .clean                   // mientras barre o pinta no se empieza otra tarea
         let busyNote: String? = busy ? "Espera que termine lo que estoy haciendo" : nil
-        let hasClaude = ChatWindow.claudePath() != nil
 
-        // Archivos
-        let pending = History.pendingCount
-        let history = RadialItem(label: "Lo último que hice", symbol: "clock.arrow.circlepath", opensWindow: true, icon: RadialIcons.undo,
-                                 note: pending > 0 ? "\(pending) cosa(s) que puedo deshacer, una por una" : "Todavía no he movido nada",
-                                 action: { p.historyFromMenu() })
-
-        // Organizar: una burbuja por carpeta vigilada, más tus reglas
+        // Archivos: "Ordenar <carpeta>" usa el modo de Ajustes → Archivos (tus reglas siempre primero)
         let roots = Organize.roots
+        let how = Organize.preferred
         let ruleCount = Rules.current.rules.count
-        let learnedCount = Learned.ready.count
-        var orgItems: [RadialItem] = roots.map { r in
-            RadialItem(label: r.name, text: String(r.name.prefix(4)), children: [
-                RadialItem(label: "\(r.name) por proyecto", symbol: "folder", icon: RadialIcons.folder, enabled: !busy,
-                           note: busyNote ?? (ruleCount > 0 ? "Primero tus reglas; lo demás con IA, solo los nombres" : "Con IA: por tema, solo con los nombres"),
-                           action: { p.organizeFromMenu(r, mode: .project, title: "\(r.name.lowercased()) por proyecto") }),
-                RadialItem(label: "\(r.name) por fecha", symbol: "calendar", text: "mes", enabled: !busy, note: busyNote ?? "Una carpeta por año y mes",
-                           action: { p.organizeFromMenu(r, mode: .date, title: "\(r.name.lowercased()) por fecha") }),
-                RadialItem(label: "Imágenes con lo que me enseñaste", symbol: "eye", opensWindow: learnedCount == 0, icon: RadialIcons.eye, enabled: !busy,
-                           note: busyNote ?? (learnedCount > 0 ? "\(learnedCount) categoría(s); comparo en tu Mac, te muestro el plan"
-                                                                 : "Abre una ventana para enseñarme con ejemplos"),
-                           action: { p.organizeLearnedFromMenu(r) })])
+        let orderNote = busyNote ?? (how.label + (ruleCount > 0 ? " · primero tus reglas" : "") + " · se cambia en Ajustes")
+        var order: [RadialItem]
+        if roots.isEmpty {
+            order = [RadialItem(label: "Ordenar", symbol: "square.grid.2x2", opensWindow: true, icon: RadialIcons.broom,
+                                note: "No vigilo ninguna carpeta: elígelas en Ajustes → Archivos", action: { p.openSettings(.files) })]
+        } else if roots.count <= 2 {
+            order = roots.map { r in
+                RadialItem(label: "Ordenar " + r.name, symbol: "square.grid.2x2", icon: RadialIcons.broom, enabled: !busy, note: orderNote,
+                           action: { p.orderFromMenu(r) })
+            }
+        } else {
+            order = [RadialItem(label: "Ordenar…", symbol: "square.grid.2x2", opensWindow: true, icon: RadialIcons.broom, enabled: !busy,
+                                note: busyNote ?? ("Elige cuál: " + Unused.rootNames), action: { p.orderAskFromMenu() })]
         }
-        orgItems.append(RadialItem(label: "Aplicar mis reglas", symbol: "checklist", icon: RadialIcons.ruler, enabled: !busy && ruleCount > 0 && !roots.isEmpty,
-                                   note: busyNote ?? (ruleCount == 0 ? "Todavía no escribes reglas" : "\(ruleCount) regla(s); te muestro el plan antes"),
-                                   action: { p.applyRulesFromMenu() }))
-        orgItems.append(RadialItem(label: "Reglas y carpetas", symbol: "doc.text", opensWindow: true, icon: RadialIcons.paper,
-                                   note: roots.isEmpty ? "No vigilo ninguna carpeta" : "Vigilo: " + Unused.rootNames,
-                                   action: { p.rulesFromMenu() }))
-        let organize = RadialItem(label: "Organizar", symbol: "tray.2", icon: RadialIcons.folder, note: busyNote, children: orgItems)
-        let deskWatched = Watched.contains(Tidy.desktop)
-
-        let custom = !Offload.presets.contains(Offload.threshold)
-        let sizes = Offload.presets.map { v in
-            RadialItem(label: "Más de " + Offload.human(v), text: Offload.human(v), on: v == Offload.threshold, action: { p.setThreshold(v) })
-        } + [RadialItem(label: "Otro tamaño…", opensWindow: true, text: "…", note: custom ? "Ahora: \(Offload.human(Offload.threshold))" : nil,
-                        on: custom, action: { p.customThreshold() })]
-        let files = RadialItem(label: "Archivos", symbol: "folder", icon: RadialIcons.folder, children: [
-            RadialItem(label: "Ordenar escritorio por tipo", symbol: "square.grid.2x2", icon: RadialIcons.broom, enabled: !busy && deskWatched,
-                       note: busyNote ?? (deskWatched ? (ruleCount > 0 ? "Primero tus reglas" : nil) : "El Escritorio no está vigilado"),
-                       action: { p.tidyFromMenu() }),
-            organize,
+        let files = RadialItem(label: "Archivos", symbol: "folder", icon: RadialIcons.folder, children: order + [
             RadialItem(label: "Colorear carpetas", symbol: "paintbrush", icon: RadialIcons.brush, enabled: !busy, note: busyNote, action: { p.paintFromMenu() }),
             RadialItem(label: "Sugerir papelera", symbol: "trash", opensWindow: true, icon: RadialIcons.trash, enabled: !busy,
                        note: busyNote ?? "Lo que no abres hace más de \(Unused.days) días", action: { p.unusedFromMenu() }),
-            RadialItem(label: "Tarjeta SD", symbol: "sdcard", icon: RadialIcons.card, note: "Mandar pesados de más de \(Offload.human(Offload.threshold))", children: [
-                RadialItem(label: "Mandar pesados a la SD", symbol: "sdcard", icon: RadialIcons.card, enabled: !busy,
-                           note: busyNote ?? "Más de \(Offload.human(Offload.threshold))", action: { p.offloadFromMenu() }),
-                RadialItem(label: "Tamaño mínimo", symbol: "ruler", icon: RadialIcons.ruler, note: "Ahora: más de \(Offload.human(Offload.threshold))",
-                           children: sizes)]),
-            RadialItem(label: "Limpiar caché", symbol: "sparkles", icon: RadialIcons.sparkle, enabled: !busy, note: busyNote, action: { p.cacheFromMenu() }),
-            history])
+            RadialItem(label: "Mandar pesados a la SD", symbol: "sdcard", icon: RadialIcons.card, enabled: !busy,
+                       note: busyNote ?? "Más de \(Offload.human(Offload.threshold)) · el tamaño se cambia en Ajustes", action: { p.offloadFromMenu() }),
+            RadialItem(label: "Limpiar caché", symbol: "sparkles", icon: RadialIcons.sparkle, enabled: !busy, note: busyNote, action: { p.cacheFromMenu() })])
 
-        // Texto copiado
+        // Texto copiado ("Revisar lo que copié" sigue llegando con el 💡 mientras escribes)
         let write = RadialItem(label: "Texto", symbol: "pencil", icon: RadialIcons.pencil, note: "Lo que tengas copiado", children: [
             RadialItem(label: "Corregir", symbol: "text.badge.checkmark", icon: RadialIcons.pencil, note: "Ortografía y gramática; queda copiado al tiro",
                        action: { p.writeFromMenu("fix", title: "Corregir") }),
-            RadialItem(label: "Revisar lo que copié", symbol: "doc.on.clipboard", icon: RadialIcons.search,
-                       note: aiEnabled ? "Te muestro los cambios y pregunto antes de copiar" : "Corrector de macOS, sin IA",
-                       action: { p.reviewClipboard() }),
             RadialItem(label: "Más formal", text: "Ud.", action: { p.writeFromMenu("formal", title: "Más formal") }),
             RadialItem(label: "Más cercano", text: "hola", action: { p.writeFromMenu("casual", title: "Más cercano") }),
             RadialItem(label: "Más corto", text: "corto", action: { p.writeFromMenu("shorter", title: "Más corto") }),
@@ -448,18 +420,26 @@ final class RadialMenu: NSView {
                        enabled: Dictation.possible && (!p.sleepMode || p.dictation.listening),
                        note: !Dictation.possible ? "Necesita la app instalada con permiso de micrófono"
                            : (p.dictation.listening ? "Lo que dijiste queda en la ventana" : "Se transcribe en este Mac; el audio no se guarda"),
-                       on: p.dictation.listening, action: { p.dictation.toggle() }),
-            RadialItem(label: "Resumir la web copiada", symbol: "globe", text: "www", note: "Usa el link que tengas copiado", action: { p.webFromMenu() })])
+                       on: p.dictation.listening, action: { p.dictation.toggle() })])
 
         // Buscar y preguntar
         let search = RadialItem(label: "Buscar y preguntar", symbol: "magnifyingglass", icon: RadialIcons.search, children: [
             RadialItem(label: "Preguntarle a Claude", symbol: "bubble.left", icon: RadialIcons.chat, note: "También: clic sobre Clad", action: { p.openChat() }),
             RadialItem(label: "Archivo por nombre", symbol: "magnifyingglass", icon: RadialIcons.search, action: { p.searchFromMenu() }),
             RadialItem(label: "Archivo por contenido", symbol: "doc.text.magnifyingglass", icon: RadialIcons.paper, note: "\"el PDF donde hablaba de…\"", action: { p.contentSearchFromMenu() }),
-            RadialItem(label: "En Notas", symbol: "note.text", text: "Notas", action: { p.notesFromMenu() })])
+            RadialItem(label: "En Notas", symbol: "note.text", text: "Notas", action: { p.notesFromMenu() }),
+            RadialItem(label: "Resumir la web copiada", symbol: "globe", text: "www", note: "Usa el link que tengas copiado", action: { p.webFromMenu() })])
 
-        // Mi día
-        var dayItems = [
+        // Mi día (deshacer correos y calendario: en Clad → Lo último que hice; la ciudad del clima: en Ajustes → General)
+        let weather: RadialItem
+        if let city = Weather.city {
+            weather = RadialItem(label: "Clima", symbol: "cloud.sun", icon: RadialIcons.sun,
+                                 note: "\(city.name) · te aviso a las \(Weather.morningHour) y a las \(Weather.nightHour) h", action: { p.weatherClock.showNow() })
+        } else {
+            weather = RadialItem(label: "Clima", symbol: "cloud.sun", opensWindow: true, icon: RadialIcons.sun, note: "Elige tu ciudad · datos de Open-Meteo.com",
+                                 action: { p.askCity(thenShow: true) })
+        }
+        let day = RadialItem(label: "Mi día", symbol: "sun.max", icon: RadialIcons.sun, children: [
             RadialItem(label: "Resumen del día", symbol: "sunrise", icon: RadialIcons.sun, note: "Calendario, recordatorios, correo y notas", action: { p.summaryFromMenu(days: 1) }),
             RadialItem(label: "Resumen de la semana", text: "7 d", action: { p.summaryFromMenu(days: 7) }),
             RadialItem(label: "Organizar la semana", symbol: "calendar", icon: RadialIcons.calendar, enabled: !busy,
@@ -467,118 +447,27 @@ final class RadialMenu: NSView {
             RadialItem(label: "Añadir al calendario", symbol: "calendar.badge.plus", icon: RadialIcons.calendarAdd,
                        note: "\"dentista el jueves a las 4\"", action: { p.quickAddFromMenu() }),
             RadialItem(label: "Organizar correos", symbol: "envelope", icon: RadialIcons.mail, enabled: !busy,
-                       note: busyNote ?? "Te muestro el plan antes de mover nada", action: { p.mailFromMenu() })]
-        if MailOrganize.canUndo {
-            dayItems.append(RadialItem(label: "Deshacer orden de correos", symbol: "arrow.uturn.backward", icon: RadialIcons.undo, enabled: !busy, note: busyNote,
-                                       action: { p.mailUndoFromMenu() }))
-        }
-        if Agenda.canUndo {
-            dayItems.append(RadialItem(label: "Deshacer calendario", symbol: "arrow.uturn.backward", icon: RadialIcons.undo, enabled: !busy,
-                                       note: busyNote ?? "Quita la última tanda de eventos que agregué", action: { p.agendaUndoFromMenu() }))
-        }
-        // Clima: un botón. Sin ciudad, la pregunta y después lo dice; con ciudad, "Ahora" y "Ciudad…" (ahí también se quita)
-        if let city = Weather.city {
-            dayItems.append(RadialItem(label: "Clima", symbol: "cloud.sun", icon: RadialIcons.sun,
-                                       note: "\(city.name) · te aviso a las \(Weather.morningHour) y a las \(Weather.nightHour) h", children: [
-                RadialItem(label: "Ahora", symbol: "cloud.sun", icon: RadialIcons.sun, action: { p.weatherClock.showNow() }),
-                RadialItem(label: "Ciudad…", symbol: "mappin.and.ellipse", opensWindow: true, text: "Aa", note: city.name + " · cambiarla o quitarla", action: { p.askCity() })]))
-        } else {
-            dayItems.append(RadialItem(label: "Clima", symbol: "cloud.sun", opensWindow: true, icon: RadialIcons.sun, note: "Elige tu ciudad · datos de Open-Meteo.com",
-                                       action: { p.askCity(thenShow: true) }))
-        }
-        let day = RadialItem(label: "Mi día", symbol: "sun.max", icon: RadialIcons.sun, children: dayItems)
+                       note: busyNote ?? "Te muestro el plan antes de mover nada", action: { p.mailFromMenu() }),
+            weather])
 
-        // Música (sin pausa, saltar ni volumen: eso se maneja en la app de música)
+        // Música: los ánimos van directo en el abanico (antes en un tercer nivel). La app por defecto, en Ajustes → General.
         let moodSymbols = ["Concentrarme": "brain.head.profile", "Relajarme": "leaf", "Entrenar": "figure.run", "Una fiesta": "party.popper"]
         let moods = ["Concentrarme", "Relajarme", "Entrenar", "Una fiesta"].map { t in
-            RadialItem(label: t, symbol: moodSymbols[t], text: String(t.prefix(5)).lowercased(), action: { p.moodFromMenu(t) })
+            RadialItem(label: "Pon algo para " + t.lowercased(), symbol: moodSymbols[t], text: String(t.prefix(5)).lowercased(), action: { p.moodFromMenu(t) })
         }
-        let apps = [Music.Player.spotify, .music].map { pl in
-            RadialItem(label: pl.label, text: pl == .spotify ? "Spfy" : "Mús", enabled: pl.installed,
-                       note: pl.installed ? nil : "No está instalada", on: Music.preferred == pl, action: { p.musicAppFromMenu(pl) })
-        }
-        let music = RadialItem(label: "Música", symbol: "music.note", icon: RadialIcons.music, children: [
+        let music = RadialItem(label: "Música", symbol: "music.note", icon: RadialIcons.music, note: "Con " + Music.preferred.label, children: [
             RadialItem(label: "¿Qué suena?", symbol: "waveform", text: "♪?", action: { p.nowPlayingFromMenu() }),
-            RadialItem(label: "Pon algo para…", symbol: "play.circle", icon: RadialIcons.music, children: moods),
             RadialItem(label: p.djMode ? "Salir del modo DJ" : "Modo DJ", symbol: "headphones", icon: RadialIcons.headphones,
-                       note: p.djMode ? nil : "Pone la \(Music.stationName)", on: p.djMode, action: { p.djFromMenu() }),
-            RadialItem(label: "App por defecto", symbol: "gearshape", icon: RadialIcons.gear, note: "Ahora: \(Music.preferred.label)", children: apps)])
+                       note: p.djMode ? nil : "Pone la \(Music.stationName)", on: p.djMode, action: { p.djFromMenu() })] + moods)
 
-        // Ajustes (dormir/despertar está en la pill de la barra de arriba)
-        let isApp = Bundle.main.bundleURL.pathExtension == "app"
-        let login = SMAppService.mainApp.status == .enabled
-        // Botonera de modelo: Haiku · Bajo · Medio · Alto · Sonnet (el esfuerzo en medio). Se ve como una fila en arco.
-        let modelRow: [RadialItem] = [
-            RadialItem(label: "Haiku", text: "Haiku", note: "Rápido; los textos largos igual van a Sonnet",
-                       on: !ModelPrefs.sonnet, action: { ModelPrefs.sonnet = false; p.chat.updateTitle(); p.say("🧠 haiku", 1.5) })]
-            + ModelPrefs.efforts.map { e in
-                RadialItem(label: "Esfuerzo " + e.label.lowercased(), text: e.label,
-                           note: e.id == "low" ? "Responde más rápido" : e.id == "high" ? "Piensa más; tarda y gasta más" : "El equilibrio",
-                           on: ModelPrefs.effort == e.id, action: {
-                    ModelPrefs.effort = e.id; p.chat.updateTitle(); p.say("🧠 " + e.label.lowercased(), 1.5)
-                })
-            }
-            + [RadialItem(label: "Sonnet", text: "Sonnet", note: "Mejor para lo difícil; gasta más cuota",
-                          on: ModelPrefs.sonnet, action: { ModelPrefs.sonnet = true; p.chat.updateTitle(); p.say("🧠 sonnet", 1.5) })]
-        let settings = RadialItem(label: "Ajustes", symbol: "gearshape", icon: RadialIcons.gear, children: [
-            RadialItem(label: "Sobre ti", symbol: "person.crop.circle", opensWindow: true, icon: RadialIcons.person,
-                       note: Profile.exists ? "Lo que me contaste; editar, ver o borrar" : "Cuéntame un poco de ti (opcional)",
-                       action: { p.openProfile() }),
-            RadialItem(label: "IA", symbol: "cpu", icon: RadialIcons.chip,
-                       note: p.chat.aiOn ? "Ahora: " + AI.provider.title : "Ahora: sin IA", children: [
-                RadialItem(label: "Sin IA", text: "Sin IA", note: "Palabras clave; nada sale de tu Mac",
-                           on: !aiEnabled, action: { p.chooseAI(nil) }),
-                RadialItem(label: "Claude Code", text: "Claude", enabled: hasClaude,
-                           note: hasClaude ? "Con tu suscripción a Claude, sin cobro extra" : "Instala Claude Code y corre: claude auth login",
-                           on: aiEnabled && AI.provider == .claudeCode, action: { p.chooseAI(.claudeCode) }),
-                RadialItem(label: "Modelo de Apple (en este Mac)", text: "Apple", enabled: AppleModel.status == nil,
-                           note: AppleModel.status ?? "Gratis y nada sale de tu Mac, pero se equivoca más que Claude",
-                           on: aiEnabled && AI.provider == .apple, action: { p.chooseAI(.apple) }),
-                RadialItem(label: "Ollama (en este Mac)", text: "Ollama",
-                           note: AI.ollamaModel.map { "Gratis, nada sale de tu Mac · \($0)" } ?? "Gratis, nada sale de tu Mac. Necesita Ollama instalado",
-                           on: aiEnabled && AI.provider == .ollama, action: { p.chooseAI(.ollama) })]),
-            RadialItem(label: "Modelo", symbol: "slider.horizontal.3", icon: RadialIcons.sparkle, enabled: aiEnabled && AI.isClaude && hasClaude,
-                       note: !aiEnabled ? "La IA está apagada" : (AI.isClaude ? "Ahora: " + ModelPrefs.title : "Solo con Claude Code"),
-                       children: modelRow),
-            RadialItem(label: "Apariencia", icon: PetLook.miniIcon,
-                       note: PetLook.palette.name + " · " + (PetLook.sizes.first { $0.id == PetLook.sizeID }?.label ?? "Normal").lowercased()
-                           + " · estilo " + (UITheme.isGlass ? "Glass" : "pixel"),
-                       children: [
-                RadialItem(label: "Color", icon: PetLook.miniIcon, note: PetLook.palette.name,
-                           children: PetLook.palettes.map { c in
-                    RadialItem(label: c.name, icon: PetLook.miniIcon, on: PetLook.colorID == c.id, action: {
-                        PetLook.colorID = c.id; p.needsDisplay = true; p.onSleepChange?(p.sleepMode); p.say("✨", 1)
-                    }, tint: c.body, eyes: c.eyes)
-                } + [RadialItem(label: "Otro color…", symbol: "paintpalette", opensWindow: true, icon: RadialIcons.crayons, note: "Los lápices de macOS",
-                                on: PetLook.colorID == "propio", action: { ColorPicker.open(for: p) },
-                                tint: PetLook.colorID == "propio" ? PetLook.body : nil)],
-                           tint: PetLook.body, eyes: PetLook.eyes),
-                RadialItem(label: "Tamaño", text: "Aa", note: PetLook.sizes.first { $0.id == PetLook.sizeID }?.label,
-                           children: PetLook.sizes.map { s in
-                    RadialItem(label: s.label, text: s.label, on: PetLook.sizeID == s.id, action: {
-                        PetLook.sizeID = s.id; p.applySize(); p.say("¡" + s.label.lowercased() + "!", 1.2)
-                    })
-                }),
-                RadialItem(label: "Estilo del menú y el chat", text: UITheme.isGlass ? "Glass" : "Pixel",
-                           note: "Clad y sus globos chicos son pixel en los dos",
-                           children: [
-                    RadialItem(label: "Pixel", text: "Pixel", note: "Bordes de pixel, como Clad",
-                               on: !UITheme.isGlass, action: { p.setTheme(.pixel) }),
-                    RadialItem(label: "Glass", text: "Glass", enabled: UITheme.glassAvailable,
-                               note: UITheme.glassAvailable ? "El vidrio de macOS (Liquid Glass)" : "Necesita macOS 26 o más nuevo",
-                               on: UITheme.isGlass, action: { p.setTheme(.glass) })
-                ]),
-                RadialItem(label: "Reacciona al puntero", symbol: "cursorarrow.rays", text: "↖︎",
-                           note: "Desde qué distancia te sigue · " + (PetLook.reaches.first { $0.id == PetLook.reachID }?.label ?? "Normal"),
-                           children: PetLook.reaches.map { r in
-                    RadialItem(label: r.label, text: r.short,
-                               note: r.id == "encima" ? "Casi no se mueve por el cursor" : "Hasta unos \(Int(r.radius)) puntos",
-                               on: PetLook.reachID == r.id, action: { PetLook.reachID = r.id; p.say("👀", 1) })
-                })
-            ], tint: PetLook.body, eyes: PetLook.eyes),
-            RadialItem(label: "Abrir al iniciar sesión", symbol: "power", icon: RadialIcons.power, enabled: isApp,
-                       note: isApp ? (login ? "Activado" : "Desactivado") : "Solo funciona como app instalada", on: login,
-                       action: { p.toggleLoginItem() }),
+        // Clad: lo que es de él mismo. Ajustes abre la ventana; Lo último que hice es el único deshacer.
+        let pending = History.pendingCount + (MailOrganize.canUndo ? 1 : 0) + (Agenda.canUndo ? 1 : 0)
+        let clad = RadialItem(label: "Clad", icon: PetLook.miniIcon, children: [
+            RadialItem(label: "Ajustes…", symbol: "gearshape", opensWindow: true, icon: RadialIcons.gear,
+                       note: "Apariencia, IA, archivos, memoria y privacidad", action: { p.openSettings(.general) }),
+            RadialItem(label: "Lo último que hice", symbol: "clock.arrow.circlepath", opensWindow: true, icon: RadialIcons.undo,
+                       note: pending > 0 ? "Archivos, correos y calendario: \(pending) cosa(s) para deshacer" : "Todavía no he hecho nada que deshacer",
+                       action: { p.historyFromMenu() }),
             RadialItem(label: ContextSense.quiet ? "No molestar: activado" : "No molestar", symbol: "moon", icon: RadialIcons.moon,
                        note: ContextSense.quiet ? "Clic para que vuelva a reaccionar a lo que haces" : "Solo hace lo suyo en su esquina",
                        on: ContextSense.quiet, action: {
@@ -586,22 +475,11 @@ final class RadialMenu: NSView {
                 if ContextSense.quiet { p.sense.endOffer(accepted: false) }
                 p.say(ContextSense.quiet ? "🤫" : "👋", 1.5)
             }),
-            // "Leer lo que escribo" se mudó a esta ventana (la configuración va en ventana, no en el radial)
-            RadialItem(label: "Memoria y privacidad…", symbol: "lock", opensWindow: true, icon: RadialIcons.lock,
-                       note: "Abre una ventana: lo que me enseñaste, qué guardo y qué sale de tu Mac",
-                       action: { p.openSettings(.taught) }),
-            RadialItem(label: Pranks.enabled ? "Travesuras: sí" : "Travesuras: no", symbol: "theatermasks", icon: RadialIcons.parachute,
-                       note: Pranks.enabled ? "Trote y paracaídas, \(Pranks.perDay) al día cuando no estás ocupado" : "Apagadas",
-                       on: Pranks.enabled, action: {
-                Pranks.enabled.toggle()
-                p.say(Pranks.enabled ? "😈" : "😇", 1.2)
-                // al encenderlas hace una de muestra, para que veas qué es (y para probar el trote)
-                if Pranks.enabled { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { p.prankClock.go() } }
-            }),
-            RadialItem(label: "Salir", symbol: "door.left.hand.open", icon: RadialIcons.door, action: { NSApp.terminate(nil) })])
+            RadialItem(label: "Salir", symbol: "door.left.hand.open", icon: RadialIcons.door, action: { NSApp.terminate(nil) })],
+            tint: PetLook.body, eyes: PetLook.eyes)
 
         // De izquierda a derecha
-        return [files, write, search, day, music, settings]
+        return [files, write, search, day, music, clad]
     }
 
     // MARK: Abrir y cerrar

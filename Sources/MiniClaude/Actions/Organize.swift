@@ -9,6 +9,32 @@ enum Organize {
     struct Group { let name: String; let files: [URL]; var dest: URL? = nil }
     struct Plan { let root: URL; let rootName: String; let groups: [Group]; let byAI: Bool; let mode: Mode }
 
+    /// Cómo ordena el botón "Ordenar <carpeta>" del menú (Ajustes → Archivos). Antes se elegía cada vez en un
+    /// tercer y cuarto nivel del radial; ahora es un ajuste. Por chat se puede pedir otro modo para una vez.
+    enum Preferred: String, CaseIterable {
+        case type = "tipo", project = "proyecto", date = "fecha", learned = "aprendido"
+        var label: String {
+            switch self {
+            case .type: return "Por tipo"
+            case .project: return "Por proyecto"
+            case .date: return "Por fecha"
+            case .learned: return "Imágenes con lo que me enseñaste"
+            }
+        }
+        var detail: String {
+            switch self {
+            case .type: return "Imágenes, documentos, videos… Lo hace al tiro, sin preguntar (es un clic tuyo) y se puede deshacer."
+            case .project: return "Con IA, solo con los nombres de los archivos. Te muestro el plan antes de mover."
+            case .date: return "Una carpeta por año y mes. Te muestro el plan antes de mover."
+            case .learned: return "Solo las imágenes, comparadas en este Mac con tus ejemplos. Te muestro el plan antes de mover."
+            }
+        }
+    }
+    static var preferred: Preferred {
+        get { Preferred(rawValue: UserDefaults.standard.string(forKey: "modoOrdenar") ?? "") ?? .type }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "modoOrdenar") }
+    }
+
     static var rootsOverride: [(name: String, url: URL)]?      // solo para pruebas
     /// Las carpetas vigiladas (por defecto Escritorio y Descargas): fuera de ellas no se organiza nada
     static var roots: [(name: String, url: URL)] {
@@ -190,7 +216,7 @@ extension Pet {
             var msg = plan.mode == .rules ? "¡Listo! Moví \(doneMoves.count) archivo(s) según tus reglas."
                                           : "¡Listo! Organicé \(doneMoves.count) archivo(s) de \(plan.rootName) en \(plan.groups.count) carpeta(s)."
             if failed > 0 { msg += " \(failed) ya no estaban, el destino estaba ocupado o la carpeta no está vigilada, así que los dejé." }
-            msg += "\nPara volver atrás: clic derecho → Archivos → Lo último que hice."
+            msg += "\nPara volver atrás: clic derecho → Clad → Lo último que hice."
             self.mood = .happy; self.until = now + 1.5; self.hopV = 5; self.say("✨", 2)
             done(msg)
         }

@@ -1,7 +1,7 @@
 // Mini Claude: una mascota pixelada que pasea por la pantalla, reacciona al cursor,
 // baila cuando suena música, se sienta a mirar cuando ves un video y te deja chatear con Claude Haiku.
 // Armar la app:  ./build-app.sh   (compila todo Sources/, firma e instala /Applications/MiniClaude.app)
-// Salir: clic derecho sobre él → Ajustes → Salir
+// Salir: clic derecho sobre él → Clad → Salir
 
 import Cocoa
 import CoreAudio

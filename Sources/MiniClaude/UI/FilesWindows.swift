@@ -1,6 +1,7 @@
 import Cocoa
 
-// MARK: - "Lo último que hice": todo lo que Clad hizo con tus archivos, con un botón para deshacer cada cosa
+// MARK: - "Lo último que hice": todo lo que Clad hizo con tus archivos, tus correos y tu calendario, con un botón para
+// deshacer cada cosa. Es el único lugar del deshacer en el menú (antes había además dos en Mi día).
 
 final class HistoryWindow: NSObject, NSWindowDelegate {
     static let shared = HistoryWindow()
@@ -38,7 +39,7 @@ final class HistoryWindow: NSObject, NSWindowDelegate {
         let content = panel.contentView!
         intro.font = .systemFont(ofSize: 12)
         intro.stringValue = "Cada fila es algo que hice con tus archivos, lo más nuevo arriba. «Deshacer» devuelve cada archivo a donde estaba, "
-            + "salvo que lo hayas movido o borrado después (esos no los toco). Los correos y el calendario se deshacen en Mi día."
+            + "salvo que lo hayas movido o borrado después (esos no los toco). Los correos y el calendario van arriba, cuando hay algo que deshacer."
         intro.frame = NSRect(x: 16, y: h - 62, width: w - 32, height: 50)
         intro.autoresizingMask = [.width, .minYMargin]
         content.addSubview(intro)
@@ -82,13 +83,52 @@ final class HistoryWindow: NSObject, NSWindowDelegate {
 
     // MARK: Filas
 
+    /// Correos y calendario: no están en History (tienen su propia pila), así que van como filas fijas arriba
+    var others: [(title: String, detail: String, button: String, undo: (Pet, @escaping (String) -> Void) -> Void)] {
+        var out: [(title: String, detail: String, button: String, undo: (Pet, @escaping (String) -> Void) -> Void)] = []
+        if MailOrganize.canUndo {
+            out.append(("Ordené tus correos", "Devuelve a la bandeja de entrada el último orden (uno por vez)", "Deshacer",
+                        { p, done in p.startMailUndo(done: done) }))
+        }
+        if Agenda.canUndo {
+            out.append(("Agregué eventos al calendario", "Quita la última tanda; los que cambiaste se quedan", "Quitar",
+                        { p, done in p.startAgendaUndo(done: done) }))
+        }
+        return out
+    }
+
     func rebuild() {
         doc.subviews.forEach { $0.removeFromSuperview() }
         shown = History.entries.reversed()
         let width = scroll.contentSize.width
         let rowH: CGFloat = 62
-        doc.frame = NSRect(x: 0, y: 0, width: width, height: max(rowH * CGFloat(shown.count) + 8, scroll.contentSize.height))
-        if shown.isEmpty {
+        let extra = others
+        let top = CGFloat(extra.count) * rowH
+        doc.frame = NSRect(x: 0, y: 0, width: width, height: max(top + rowH * CGFloat(shown.count) + 8, scroll.contentSize.height))
+        for (i, o) in extra.enumerated() {
+            let y = 6 + CGFloat(i) * rowH
+            let title = NSTextField(labelWithString: o.title)
+            title.font = .systemFont(ofSize: 13, weight: .semibold)
+            title.frame = NSRect(x: 16, y: y, width: width - 200, height: 18)
+            title.autoresizingMask = [.width]
+            doc.addSubview(title)
+            let detail = NSTextField(labelWithString: o.detail)
+            detail.font = .systemFont(ofSize: 11); detail.textColor = .secondaryLabelColor
+            detail.lineBreakMode = .byTruncatingTail
+            detail.frame = NSRect(x: 16, y: y + 19, width: width - 200, height: 16)
+            detail.autoresizingMask = [.width]
+            doc.addSubview(detail)
+            let b = NSButton(title: o.button, target: self, action: #selector(undoOther(_:)))
+            b.bezelStyle = .rounded; b.controlSize = .small; b.tag = i
+            b.frame = NSRect(x: width - 114, y: y + 8, width: 96, height: 24)
+            b.autoresizingMask = [.minXMargin]
+            doc.addSubview(b)
+            let line = NSBox(frame: NSRect(x: 16, y: y + rowH - 5, width: width - 32, height: 1))
+            line.boxType = .separator
+            line.autoresizingMask = [.width]
+            doc.addSubview(line)
+        }
+        if shown.isEmpty && extra.isEmpty {
             let l = NSTextField(labelWithString: "Todavía no he movido, pintado ni tirado nada a la papelera.")
             l.textColor = .tertiaryLabelColor
             l.frame = NSRect(x: 16, y: 16, width: width - 32, height: 18)
@@ -96,7 +136,7 @@ final class HistoryWindow: NSObject, NSWindowDelegate {
             return
         }
         for (i, e) in shown.enumerated() {
-            let y = 6 + CGFloat(i) * rowH
+            let y = top + 6 + CGFloat(i) * rowH
             let title = NSTextField(labelWithString: e.title)
             title.font = .systemFont(ofSize: 13, weight: .semibold)
             title.textColor = e.undone ? .secondaryLabelColor : .labelColor
@@ -160,6 +200,18 @@ final class HistoryWindow: NSObject, NSWindowDelegate {
             }
             let list = dirs.prefix(2).joined(separator: ", ") + (dirs.count > 2 ? " y \(dirs.count - 2) más" : "")
             return "\(e.moves.count) archivo(s) · a \(list)"
+        }
+    }
+
+    @objc func undoOther(_ b: NSButton) {
+        let list = others
+        guard list.indices.contains(b.tag), let pet else { return }
+        b.isEnabled = false
+        status.stringValue = "Deshaciendo…"
+        list[b.tag].undo(pet) { [weak self] msg in
+            self?.status.stringValue = msg
+            self?.rebuild()
+            pet.report(msg)
         }
     }
 

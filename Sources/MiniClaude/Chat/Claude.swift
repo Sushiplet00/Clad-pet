@@ -10,7 +10,7 @@ enum Claude {
         case disabled, notInstalled, notReady(String), needsLogin(String), failed(String)
         var message: String {
             switch self {
-            case .disabled: return "La IA está apagada (clic derecho → Ajustes → IA)."
+            case .disabled: return "La IA está apagada (clic derecho → Clad → Ajustes → IA)."
             case .notInstalled: return "No encontré el comando `claude`. Instala Claude Code para usar la IA."
             case .notReady(let m): return m
             case .needsLogin(let m): return m + "\n\nAbre la Terminal y corre:  claude auth login"
@@ -25,7 +25,7 @@ enum Claude {
         guard aiEnabled else { return done(.failure(.disabled)) }
         // IA gratis en el Mac (modelo de Apple u Ollama): la misma llamada suelta, sin herramientas ni memoria
         if !AI.isClaude {
-            guard AI.ready else { return done(.failure(.notReady("Falta configurar \(AI.provider.title) (clic derecho → Ajustes → IA)."))) }
+            guard AI.ready else { return done(.failure(.notReady("Falta configurar \(AI.provider.title) (clic derecho → Clad → Ajustes → IA)."))) }
             AI.ask(prompt, system: system) { ok, text in done(ok && !text.isEmpty ? .success(text) : .failure(.failed(text))) }
             return
         }

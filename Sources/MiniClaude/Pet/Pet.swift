@@ -156,7 +156,7 @@ final class Pet: NSView {
             }
             var msg = "¡Listo! Pinté \(self.painted.count) carpeta(s):\n" + self.paintedNames.map { "• " + $0 }.joined(separator: "\n")
             if plan.skipped > 0 { msg += "\n\(plan.skipped) carpeta(s) tienen cosas muy mezcladas y las dejé sin color." }
-            msg += "\nPara quitarlos: clic derecho → Archivos → Lo último que hice (o escríbeme \"quita los colores de las carpetas\")."
+            msg += "\nPara quitarlos: clic derecho → Clad → Lo último que hice (o escríbeme \"quita los colores de las carpetas\")."
             self.mood = .happy; self.until = now + 1.5; self.hopV = 5; self.say("✨", 2)
             done(msg)
         }
@@ -215,7 +215,7 @@ final class Pet: NSView {
             if !failed.isEmpty && !FileManager.default.fileExists(atPath: plan.card.path) {
                 msg += "\nLa tarjeta se desconectó a mitad de camino: lo que alcancé a mover está anotado, y lo demás sigue en tu Mac sin tocar."
             }
-            msg += "\nPara traerlos de vuelta (con la tarjeta conectada): clic derecho → Archivos → Lo último que hice."
+            msg += "\nPara traerlos de vuelta (con la tarjeta conectada): clic derecho → Clad → Lo último que hice."
             return msg
         }, done: done)
     }
@@ -311,7 +311,7 @@ final class Pet: NSView {
         var msg = "¡Listo! Ordené \(tidyDone.count) archivo(s) en: \(folders.sorted().joined(separator: ", "))."
         if ruled > 0 { msg += " \(ruled) siguieron tus reglas." }
         if tidyFailed > 0 { msg += " \(tidyFailed) no se pudieron mover." }
-        msg += "\nSi no te gusta: clic derecho → Archivos → Lo último que hice."
+        msg += "\nSi no te gusta: clic derecho → Clad → Lo último que hice."
         mood = .happy; until = now + 1.5; hopV = 5; say("✨", 2)
         onTidyDone?(msg); onTidyDone = nil
     }

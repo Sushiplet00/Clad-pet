@@ -1,7 +1,7 @@
 import Cocoa
 
 // MARK: - Carpetas vigiladas: Clad solo mueve archivos que estén en estas carpetas (o dentro de ellas)
-// Por defecto Escritorio y Descargas. Las eliges tú en Archivos → Organizar → Reglas y carpetas.
+// Por defecto Escritorio y Descargas. Las eliges tú en Ajustes → Archivos.
 // Aplica a ordenar por tipo, organizar, aplicar reglas y sugerir papelera. La SD busca más amplio a propósito
 // (Escritorio, Descargas, Documentos, Películas y las vigiladas) porque siempre muestra el plan y pide un sí.
 // No aplica a lo que tú le sueltas encima para tirarlo a la papelera (eso lo eliges archivo por archivo),
@@ -80,7 +80,7 @@ enum Watched {
         let folder: URL
         var errorDescription: String? {
             "\(Watched.name(folder)) no está en tus carpetas vigiladas, así que no muevo nada ahí. "
-            + "Puedes agregarla en clic derecho → Archivos → Organizar → Reglas y carpetas."
+            + "Puedes agregarla en clic derecho → Clad → Ajustes → Archivos."
         }
     }
 }
