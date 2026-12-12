@@ -48,13 +48,13 @@ extension Pet {
 
         let cam = camera && !sleepMode
         let asleep = napping || sleepMode
-        let laptop = thinking && sitting && !cam && !sleepMode
+        let laptop = (thinking || (mood == .clean && tool == .laptop)) && sitting && !cam && !sleepMode
         let phone = onPhone && sitting && !laptop && !cam && !sleepMode
         let book = reading && sitting && !laptop && !cam && !sleepMode
         let deck = djMode && sitting && !laptop && !cam && !sleepMode && mood != .clean
         let cleaning = mood == .clean
         let sweeping = (cleaning && tool == .broom) || (lounging && activity == .sweep && !sitting)   // también barre por gusto
-        let boxing = cleaning && tool == .box
+        let boxing = cleaning && (tool == .box || tool == .parcel)
         let headphones = (media == .music || deck) && mood != .held && mood != .scared && !sleepMode
         let headTop: CGFloat = asleep ? 10 : 11        // última fila de la cabeza (dormido se achica una)
         let pose = prankPose                           // travesuras: trote, trepar, paracaídas
@@ -277,7 +277,7 @@ extension Pet {
             px(5, 2 + bob, 9, 3, rgb(198, 150, 92))
             px(5, 5 + bob, 9, 1, rgb(158, 116, 64))               // tapas
             px(9, 5 + bob, 1, 1, rgb(224, 202, 156))              // cinta
-            px(11, 3 + bob, 1, 1, rgb(83, 97, 120)); px(11, 2 + bob, 2, 1, rgb(83, 97, 120))   // tarjetita SD
+            if tool == .box { px(11, 3 + bob, 1, 1, rgb(83, 97, 120)); px(11, 2 + bob, 2, 1, rgb(83, 97, 120)) }   // tarjetita SD (solo la de la SD)
         }
 
         // tela de araña en la esquina de la cabeza; crece con el tiempo sin interacción

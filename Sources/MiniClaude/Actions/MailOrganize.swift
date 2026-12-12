@@ -263,7 +263,7 @@ extension Pet {
     func startMailOrganize(_ plan: MailOrganize.Plan, done: @escaping (String) -> Void) {
         if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
         guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
-        startBackground(.box, "✉️", work: {
+        startBackground(.parcel, "✉️", work: {
             let r = MailOrganize.run(plan.moves)
             let moved = zip(plan.moves, r).filter { $0.1 }.map { $0.0 }
             if !moved.isEmpty { MailOrganize.push(moved) }
@@ -278,7 +278,7 @@ extension Pet {
         if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
         guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
         guard MailOrganize.canUndo else { done("No hay correos que yo haya movido para devolver."); return }
-        startBackground(.box, "✉️", work: {
+        startBackground(.parcel, "✉️", work: {
             guard let r = MailOrganize.undoLast() else { return "No hay correos que yo haya movido para devolver." }
             return "Devolví \(r.ok) correo(s) a la bandeja de entrada." + (r.failed > 0 ? " \(r.failed) ya no estaban donde los dejé." : "")
                 + (MailOrganize.canUndo ? " Todavía puedo deshacer un orden anterior." : "")

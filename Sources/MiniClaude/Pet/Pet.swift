@@ -79,7 +79,10 @@ final class Pet: NSView {
         lastInteraction = cameraStart
         if napping { activity = .phone; activityUntil = cameraStart + 20 }   // la captura lo despierta
     }
-    enum Tool { case broom, brush, box, trash }
+    /// Qué saca para trabajar (mood == .clean). broom = escoba, brush = pincel, box = caja con la tarjeta SD,
+    /// parcel = la misma caja sin la tarjeta (correos), trash = papelera, laptop = sentado en su laptop (calendario)
+    enum Tool { case broom, brush, box, parcel, trash, laptop }
+    var grabbedWhileWorking = false                // lo tomaste mientras trabajaba: al soltarlo sigue con lo suyo
     var tool: Tool = .broom
     var paintColor = orange                        // color que lleva el pincel
     var workQueue: [() -> Void] = []               // un paso por archivo o carpeta, mientras barre o pinta
@@ -555,12 +558,19 @@ final class Pet: NSView {
             if hypot(spot.x - center.x, spot.y - center.y) > 3 { goal = spot; speed = 90 }
             else { sitting = true; look = (-1, 1) }
         case .clean:
-            // Barre de un lado a otro mientras va moviendo los archivos uno por uno
-            let a = area()
-            let tx = min(max(tidyOrigin.x + sweepDir * 70, a.minX + W / 2), a.maxX - W / 2)
-            if abs(tx - center.x) < 3 { sweepDir = -sweepDir }
-            goal = CGPoint(x: tx, y: tidyOrigin.y); speed = 55
-            look = (Int(sweepDir), -1)
+            // Barre (pinta, carga la caja…) de un lado a otro mientras va moviendo los archivos uno por uno.
+            // Con la laptop se sienta. Si escribes o presentas, trabaja en su lugar: la pose se ve, pero no cruza la pantalla.
+            if tool == .laptop {
+                sitting = true; look = (Int(now * 3) % 3 - 1, 0)
+            } else if presenting || typing {
+                look = (Int(sweepDir), -1)
+            } else {
+                let a = area()
+                let tx = min(max(tidyOrigin.x + sweepDir * 70, a.minX + W / 2), a.maxX - W / 2)
+                if abs(tx - center.x) < 3 { sweepDir = -sweepDir }
+                goal = CGPoint(x: tx, y: tidyOrigin.y); speed = 55
+                look = (Int(sweepDir), -1)
+            }
             if !workQueue.isEmpty && now > nextTidyStep {
                 workQueue.removeFirst()()
                 nextTidyStep = now + tidyInterval
