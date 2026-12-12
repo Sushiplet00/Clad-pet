@@ -450,6 +450,16 @@ final class RadialMenu: NSView {
             dayItems.append(RadialItem(label: "Deshacer calendario", icon: RadialIcons.undo, enabled: !busy,
                                        note: busyNote ?? "Quita la última tanda de eventos que agregué", action: { p.agendaUndoFromMenu() }))
         }
+        // Clima: un botón. Sin ciudad, la pregunta y después lo dice; con ciudad, "Ahora" y "Ciudad…" (ahí también se quita)
+        if let city = Weather.city {
+            dayItems.append(RadialItem(label: "Clima", icon: RadialIcons.sun,
+                                       note: "\(city.name) · te aviso a las \(Weather.morningHour) y a las \(Weather.nightHour) h", children: [
+                RadialItem(label: "Ahora", icon: RadialIcons.sun, action: { p.weatherClock.showNow() }),
+                RadialItem(label: "Ciudad…", text: "Aa", note: city.name + " · cambiarla o quitarla", action: { p.askCity() })]))
+        } else {
+            dayItems.append(RadialItem(label: "Clima", icon: RadialIcons.sun, note: "Elige tu ciudad · datos de Open-Meteo.com",
+                                       action: { p.askCity(thenShow: true) }))
+        }
         let day = RadialItem(label: "Mi día", icon: RadialIcons.sun, children: dayItems)
 
         // Música (sin pausa, saltar ni volumen: eso se maneja en la app de música)
@@ -549,35 +559,14 @@ final class RadialMenu: NSView {
                 if WritingField.wanted && !AXIsProcessTrusted() { WritingField.askPermission() }
                 p.say(WritingField.wanted ? "👀✍️" : "🙈", 1.5)
             }),
-            RadialItem(label: "Por su cuenta", icon: RadialIcons.parachute,
-                       note: "Clima, travesuras y telaraña", children: [
-                RadialItem(label: "Clima", icon: RadialIcons.sun,
-                           note: Weather.city.map { "\($0.name) · \(Weather.morningHour) y \(Weather.nightHour) h" } ?? "Elige tu ciudad · datos de Open-Meteo.com",
-                           on: Weather.city != nil, children: [
-                    RadialItem(label: "Ciudad…", text: "Aa", note: Weather.city?.name ?? "Ninguna todavía", action: { p.askCity() }),
-                    RadialItem(label: "En la mañana", text: "\(Weather.morningHour) h", note: "El pronóstico de hoy", children: [7, 8, 9].map { h in
-                        RadialItem(label: "\(h):00", text: "\(h) h", on: Weather.morningHour == h, action: { Weather.morningHour = h; p.say("☀️ \(h):00", 1.2) })
-                    }),
-                    RadialItem(label: "En la noche", text: "\(Weather.nightHour) h", note: "El pronóstico de mañana", children: [20, 21, 22].map { h in
-                        RadialItem(label: "\(h):00", text: "\(h) h", on: Weather.nightHour == h, action: { Weather.nightHour = h; p.say("🌙 \(h):00", 1.2) })
-                    }),
-                    RadialItem(label: "Ver ahora", icon: RadialIcons.sun, enabled: Weather.city != nil, action: { p.weatherClock.showNow() }),
-                    RadialItem(label: "Quitar ciudad", icon: RadialIcons.trash, enabled: Weather.city != nil,
-                               note: "Deja de decirte el clima", action: { Weather.city = nil; p.say("ok", 1) }),
-                ]),
-                RadialItem(label: "Travesuras", icon: RadialIcons.parachute,
-                           note: Pranks.perDay == 0 ? "Apagadas" : "\(Pranks.perDay) al día: trote y paracaídas", on: Pranks.perDay > 0,
-                           children: Pranks.options.map { n in
-                    RadialItem(label: n == 0 ? "Ninguna" : "\(n) al día", text: "\(n)", on: Pranks.perDay == n,
-                               action: { Pranks.perDay = n; p.say(n == 0 ? "😇" : "😈", 1.2) })
-                } + [RadialItem(label: "Una ahora", icon: RadialIcons.parachute, note: "Para verla",
-                                action: { p.prankClock.go() })]),
-                RadialItem(label: Web.enabled ? "Telaraña: sí" : "Telaraña: no", icon: RadialIcons.web,
-                           note: "Le crece a los 45 min sin que uses el Mac", on: Web.enabled, action: {
-                    Web.enabled.toggle(); if !Web.enabled { p.webClock = 0; p.webLevel = 0 }
-                    p.say(Web.enabled ? "🕸️" : "🧹", 1.2)
-                })
-            ]),
+            RadialItem(label: Pranks.enabled ? "Travesuras: sí" : "Travesuras: no", icon: RadialIcons.parachute,
+                       note: Pranks.enabled ? "Trote y paracaídas, \(Pranks.perDay) al día cuando no estás ocupado" : "Apagadas",
+                       on: Pranks.enabled, action: {
+                Pranks.enabled.toggle()
+                p.say(Pranks.enabled ? "😈" : "😇", 1.2)
+                // al encenderlas hace una de muestra, para que veas qué es (y para probar el trote)
+                if Pranks.enabled { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { p.prankClock.go() } }
+            }),
             RadialItem(label: "Salir", icon: RadialIcons.door, action: { NSApp.terminate(nil) })])
 
         // De izquierda a derecha

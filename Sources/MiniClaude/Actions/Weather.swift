@@ -2,9 +2,8 @@ import Cocoa
 
 // MARK: - Clima con Open-Meteo (gratis, sin clave, CC BY 4.0, uso no comercial). Según TRAVESURAS-CLIMA.md, 2026-12-11.
 //
-// Ajustes → Clima → Ciudad… (la escribes tú; el geocoding de Open-Meteo la ubica). Se guarda solo la ciudad y sus
-// coordenadas. Mañana (7, 8 o 9 h; por defecto 8): pronóstico de hoy, vale hasta las 12:00. Noche (20, 21 o 22 h;
-// por defecto 21): el de mañana, vale hasta las 23:59. Si a esa hora estás escribiendo, presentando o lejos del Mac,
+// Mi día → Clima (la ciudad la escribes tú; el geocoding de Open-Meteo la ubica). Se guarda solo la ciudad y sus
+// coordenadas. Mañana (8 h): pronóstico de hoy, vale hasta las 12:00. Noche (21 h): el de mañana, vale hasta las 23:59. Si a esa hora estás escribiendo, presentando o lejos del Mac,
 // espera la próxima pausa. No gasta el presupuesto del 💡 y sale aunque esté en "No molestar" (lo pediste tú).
 
 enum Weather {
@@ -14,14 +13,9 @@ enum Weather {
         get { UserDefaults.standard.data(forKey: "climaCiudad").flatMap { try? JSONDecoder().decode(City.self, from: $0) } }
         set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "climaCiudad") }
     }
-    static var morningHour: Int {
-        get { UserDefaults.standard.object(forKey: "climaManana") as? Int ?? 8 }
-        set { UserDefaults.standard.set(newValue, forKey: "climaManana") }
-    }
-    static var nightHour: Int {
-        get { UserDefaults.standard.object(forKey: "climaNoche") as? Int ?? 21 }
-        set { UserDefaults.standard.set(newValue, forKey: "climaNoche") }
-    }
+    // Fijas: el de la mañana sale en la primera pausa entre las 8 y las 12, así que elegir 7 o 9 casi no cambiaba nada
+    static let morningHour = 8
+    static let nightHour = 21
 
     /// Busca la ciudad (hasta 5 candidatas)
     static func search(_ name: String, _ done: @escaping ([City]) -> Void) {
@@ -152,8 +146,8 @@ final class WeatherClock {
 }
 
 extension Pet {
-    /// Ajustes → Clima → Ciudad…: la escribes, se busca y eliges entre las que encontró
-    func askCity() {
+    /// Mi día → Clima → Ciudad…: la escribes, se busca y eliges entre las que encontró. thenShow: dice el clima al elegirla.
+    func askCity(thenShow: Bool = false) {
         let alert = NSAlert()
         alert.messageText = "¿De qué ciudad te digo el clima?"
         alert.informativeText = "Se guarda solo la ciudad. Datos de Open-Meteo.com (gratis, sin cuenta)."
@@ -162,9 +156,12 @@ extension Pet {
         field.stringValue = Weather.city?.name ?? ""
         alert.accessoryView = field
         alert.addButton(withTitle: "Buscar"); alert.addButton(withTitle: "Cancelar")
+        if Weather.city != nil { alert.addButton(withTitle: "Quitar ciudad") }     // y con eso deja de avisar a las 8 y 21
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let answer = alert.runModal()
+        if answer == .alertThirdButtonReturn { Weather.city = nil; say("ok, sin clima", 1.5); return }
+        guard answer == .alertFirstButtonReturn else { return }
         let q = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
         say("🔎", 2)
@@ -179,7 +176,7 @@ extension Pet {
             let r = pick.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
             guard r >= 0 && r < min(4, list.count) else { return }
             Weather.city = list[r]
-            self.say("☀️ " + list[r].name, 2)
+            if thenShow { self.weatherClock.showNow() } else { self.say("☀️ " + list[r].name, 2) }
         }
     }
 }
