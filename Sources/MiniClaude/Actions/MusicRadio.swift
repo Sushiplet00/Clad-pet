@@ -3,8 +3,8 @@ import Cocoa
 // MARK: - Radio: música que no elegiste tú, en Apple Music o Spotify, con una perilla entre "parecido a lo tuyo" y "sorpréndeme"
 //
 // Fuentes:
-// - Apple Music: las radios en vivo de Apple (no salen de tu biblioteca), la Estación de Chris (aprende de tu gusto en
-//   Apple Music) y los enlaces de estaciones o playlists que pegues. Se abren con el enlace music://, sin traer Música al frente.
+// - Apple Music: las radios en vivo de Apple (no salen de tu biblioteca), tu estación personal (aprende de tu gusto en
+//   Apple Music; se pega como enlace) y los demás enlaces de estaciones o playlists que pegues. Se abren con el enlace music://, sin traer Música al frente.
 // - Spotify: solo lo que pegues (playlists, álbumes, artistas). Spotify no deja a otras apps buscar, ver sus playlists
 //   automáticas ni pedir recomendaciones (su API se las cerró a las apps nuevas en nov. 2024), así que no hay radio
 //   "de fábrica": tú pegas tu Descubrimiento semanal, un Daily Mix o lo que quieras, y Clad lo pone en aleatorio.
@@ -21,14 +21,12 @@ enum MusicRadio {
         var mine: Bool            // true = parecido a lo tuyo; false = distinta, para sorprenderte
     }
 
-    /// Radios en vivo de Apple Music (ids de los enlaces oficiales) y la estación personal de Chris
+    /// Radios en vivo de Apple Music (ids de los enlaces oficiales). Tu estación personal se pega como enlace en Ajustes
     static let builtIn: [Source] = [
         Source(name: "Apple Music Chill", link: "https://music.apple.com/us/station/ra.1740614260", spotify: false, mine: false),
         Source(name: "Apple Música Uno", link: "https://music.apple.com/us/station/ra.1740613864", spotify: false, mine: false),
         Source(name: "Apple Music Club", link: "https://music.apple.com/us/station/ra.1740613859", spotify: false, mine: false),
-        Source(name: "Apple Music 1", link: "https://music.apple.com/us/station/ra.978194965", spotify: false, mine: false),
-        Source(name: "Estación de Chris", link: "https://music.apple.com/cl/station/ra.u-fe5904eff4d870a01abb70ff757aa95f",
-               spotify: false, mine: true)]
+        Source(name: "Apple Music 1", link: "https://music.apple.com/us/station/ra.978194965", spotify: false, mine: false)]
 
     /// Las que pegaste (máx. 12), en UserDefaults "radioFuentes"
     static var added: [Source] {
