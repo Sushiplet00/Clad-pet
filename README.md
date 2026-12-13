@@ -48,9 +48,11 @@ La app no está firmada con una cuenta de Apple Developer (cuesta 99 USD al año
 
 Clad pide cada permiso la primera vez que lo necesita, no al abrir: Automatización (Mail, Notas, Música, Finder), Calendario y Recordatorios, micrófono y reconocimiento de voz (para dictar, siempre en el Mac) y, solo si lo activas, Accesibilidad (para ofrecerte revisar lo que escribes en Notas, TextEdit, Pages o Mail). Como la firma es local, macOS puede volver a pedir Automatización o Accesibilidad después de cada `./build-app.sh`.
 
+**Para que macOS recuerde los permisos entre compilaciones**, firma con un certificado propio (gratis, solo vive en tu Mac): abre Acceso a Llaveros → menú Acceso a Llaveros → Asistente de certificados → Crear un certificado…, ponle un nombre (por ejemplo tu usuario), tipo de identidad "Raíz autofirmada" y tipo de certificado "Firma de código". Después escribe ese nombre en un archivo `.firma` junto a `build-app.sh` (una sola línea; no se sube al repositorio) y vuelve a correr `./build-app.sh`. La primera vez macOS te pide la contraseña del llavero para usar el certificado: elige "Permitir siempre". Sigue sin ser una firma de Apple: no cambia nada para quien descargue la app.
+
 ## Tus datos
 
-Lo que Clad lee, mira o escucha mientras trabajas no se guarda. Lo único que guarda es lo que tú le declaras (tu perfil, tus reglas, tus gustos musicales, las categorías que le enseñas) y los registros para deshacer, todo en `~/Library/Application Support/MiniClaude/`, en archivos legibles. En **Ajustes → Privacidad** ves qué sale del Mac según la IA que elegiste, y puedes ver y borrar cada archivo. Nada personal vive en el código.
+Lo que Clad lee, mira o escucha mientras trabajas no se guarda. Lo único que guarda es lo que tú le declaras (tu perfil, tus reglas, tus gustos musicales, las categorías que le enseñas) y los registros para deshacer, todo en `~/Library/Application Support/Clad/`, en archivos legibles. En **Ajustes → Privacidad** ves qué sale del Mac según la IA que elegiste, y puedes ver y borrar cada archivo. Nada personal vive en el código.
 
 ## Las dos ramas
 
@@ -81,21 +83,21 @@ La expresión solo cambia la palabra suelta, no claves internas como `colorClad`
 
 **Cambiar el nombre interno** (opcional, mejor antes de la primera instalación, porque cambiarlo después hace perder permisos, el inicio automático y el historial de deshacer):
 
-- `build-app.sh`: `APP`, `DEST`, el ejecutable, `CFBundleIdentifier` (`local.miniclaude`) y `pkill -x MiniClaude`.
-- `Sources/MiniClaude/Support/Store.swift`: `supportDir`, la carpeta donde se guardan tus datos.
+- `build-app.sh`: `APP`, `DEST`, el ejecutable, `CFBundleIdentifier` y `--identifier` (`local.clad`) y `pkill -x Clad`.
+- `Sources/Clad/Support/Store.swift`: `supportDir`, la carpeta donde se guardan tus datos.
 
 **Cambiar el personaje:**
 
-- `Sources/MiniClaude/Pet/PetDrawing.swift`: el dibujo, pixel a pixel, en una grilla de 19 de ancho. Al principio del archivo están las coordenadas del cuerpo, los brazos, las patas y los ojos; cada pose y herramienta (escoba, laptop, audífonos…) se dibuja ahí.
-- `Sources/MiniClaude/Support/Appearance.swift`: los colores (paletas), los tamaños y el Clad en miniatura de los selectores.
-- `make-icon.swift`: el ícono de la app. Ojo: todavía dibuja el personaje antiguo.
+- `Sources/Clad/Pet/PetDrawing.swift`: el dibujo, pixel a pixel, en una grilla de 19 de ancho. Al principio del archivo están las coordenadas del cuerpo, los brazos, las patas y los ojos; cada pose y herramienta (escoba, laptop, audífonos…) se dibuja ahí.
+- `Sources/Clad/Support/Appearance.swift`: los colores (paletas), los tamaños y el Clad en miniatura de los selectores.
+- `make-icon.swift`: el ícono de la app (los colores y la grilla del personaje están al principio).
 - Para probar el dibujo sin instalar: compila todos los `Sources` menos `main.swift` junto a un `main.swift` tuyo que cree un `Pet` y lo guarde como imagen con `cacheDisplay`.
 
 **Cambiar el idioma o la variante:** los textos están en español y las instrucciones a la IA piden español de Chile (`Support/AntiSlop.swift`, `Actions/Dictation.swift`, que también prefiere el dictado en `es-CL`). Cambia esas líneas para tu variante.
 
 ## Para desarrollar
 
-`CLAUDE.md` es el cuaderno de trabajo del proyecto: el estado de cada función y las decisiones tomadas, escrito para quien siga programando (persona o Claude Code). La estructura está en `Sources/MiniClaude/`: `Pet/` (el personaje), `UI/` (menú, globos, ventanas), `Chat/` (chat y llamadas a la IA), `Actions/` (cada tarea) y `Support/` (ajustes, privacidad, historial).
+`CLAUDE.md` es el cuaderno de trabajo del proyecto: el estado de cada función y las decisiones tomadas, escrito para quien siga programando (persona o Claude Code). La estructura está en `Sources/Clad/`: `Pet/` (el personaje), `UI/` (menú, globos, ventanas), `Chat/` (chat y llamadas a la IA), `Actions/` (cada tarea) y `Support/` (ajustes, privacidad, historial).
 
 ## Licencia
 

@@ -4,7 +4,7 @@ import ApplicationServices
 
 // MARK: - Contexto: reacciona a lo que estás haciendo, sin mirar la pantalla
 //
-// Mini Claude NO ve la pantalla (no usa grabación de pantalla). Lo que sabe sale de estas fuentes:
+// Clad NO ve la pantalla (no usa grabación de pantalla). Lo que sabe sale de estas fuentes:
 //  - La app al frente (NSWorkspace) y el rectángulo de su ventana (CGWindowList: posición y tamaño, nunca el título).
 //  - El portapapeles: solo CUÁNDO copiaste algo y de qué TIPO (changeCount y types). El contenido se lee
 //    únicamente después de que tú lo pides. Lo que un gestor de claves marca como oculto ni se mira.
@@ -122,7 +122,7 @@ final class DownloadsWatcher {
     }
 }
 
-/// Cuántos ofrecimientos (💡) puede hacer. Vive solo en memoria: al cerrar Mini Claude se reinicia.
+/// Cuántos ofrecimientos (💡) puede hacer. Vive solo en memoria: al cerrar Clad se reinicia.
 enum NudgeKind { case review, downloads }
 
 struct NudgeBudget {
@@ -276,7 +276,7 @@ final class ContextSense {
     }
     static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")   // claves (1Password y otros)
     static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
-    /// changeCount del portapapeles cuando lo escribió Mini Claude (un texto corregido): eso no lo copiaste tú
+    /// changeCount del portapapeles cuando lo escribió Clad (un texto corregido): eso no lo copiaste tú
     static var ownChange = -1
 
     var frontKind: AppKind = .other
@@ -368,7 +368,7 @@ final class ContextSense {
         let pb = NSPasteboard.general
         guard pb.changeCount != pbCount else { return }
         pbCount = pb.changeCount
-        if pb.changeCount == ContextSense.ownChange { return }      // lo copió Mini Claude, no tú
+        if pb.changeCount == ContextSense.ownChange { return }      // lo copió Clad, no tú
         let types = pb.types ?? []                      // solo los tipos: el contenido no se lee aquí
         if types.contains(ContextSense.concealed) || types.contains(ContextSense.transient) { copiedTextAt = -1_000; return }
         if types.contains(.fileURL) { return }
@@ -449,7 +449,7 @@ final class ContextSense {
         if !accepted && pet.mood == .lounge { pet.enterLounge() }   // vuelve a su esquina
     }
 
-    /// Clic sobre Mini Claude: si tenía algo que ofrecerte (💡), te lo ofrece ahora
+    /// Clic sobre Clad: si tenía algo que ofrecerte (💡), te lo ofrece ahora
     @discardableResult
     func clicked() -> Bool {
         guard let k = offer else { return false }

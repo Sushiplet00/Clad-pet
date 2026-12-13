@@ -86,7 +86,7 @@ enum Watched {
 }
 
 // MARK: - Reglas en texto plano: "las facturas van a Documentos/Facturas"
-// Viven en reglas.txt (Application Support/MiniClaude), lo único que escribes tú. Clad nunca agrega reglas solo.
+// Viven en reglas.txt (Application Support/Clad), lo único que escribes tú. Clad nunca agrega reglas solo.
 // Se aplican antes que cualquier otra clasificación (por tipo, por proyecto con IA o por fecha), y las entiende
 // Swift, sin IA: así el resultado es predecible y funciona igual con o sin IA. La primera regla que calza gana.
 

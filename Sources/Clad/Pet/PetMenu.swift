@@ -180,7 +180,7 @@ extension Pet {
         if !dragged { sense.clicked() }               // si mostraba 💡, te ofrece lo que tenía
     }
 
-    /// Clic derecho: el menú radial (burbujas que salen de Mini Claude). Las acciones son las mismas de siempre.
+    /// Clic derecho: el menú radial (burbujas que salen de Clad). Las acciones son las mismas de siempre.
     override func rightMouseDown(with e: NSEvent) { radial.toggle() }
 
     @objc func mailFromMenu() {
