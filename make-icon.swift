@@ -1,7 +1,7 @@
 // Dibuja el ícono de la app (Clad en pixel art) y lo deja en un .iconset para iconutil
 //
 // Diseño (2026-12-13, según la captura de referencia de Chris): primer plano de Clad recortado, la cara llena el
-// ícono de lado a lado y la banda de los brazos toca el borde de abajo; arriba queda una franja de avena claro para
+// ícono de lado a lado (rellena en bermellón también a los costados) hasta el borde de abajo; arriba queda una franja de avena claro para
 // que contraste. Es el sprite de PetDrawing.swift (quieto, mirando al frente) en su grilla de 19 de ancho:
 // cuerpo x 5…13 y 3…11, banda de brazos x 3…15 y 5…6, ojos x 7 y x 11, y 7…8.
 //
@@ -52,8 +52,8 @@ func render(_ size: Int) -> Data {
     func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: NSColor) {
         c.setFill(); NSRect(x: ox + x * u, y: oy + y * u, width: w * u, height: h * u).fill()
     }
-    px(5, 0, 9, 12, vermilion)                            // cuerpo (lo de abajo queda fuera del ícono)
-    px(0, 5, 19, 2, vermilion)                            // banda de los brazos, de borde a borde
+    // La cara va de borde a borde: sin las franjitas de avena a los costados, que en el Dock parecían una falla
+    px(-6, 0, 31, 12, vermilion)
     px(7, 7, 1, 2, ink); px(11, 7, 1, 2, ink)             // ojos
     NSGraphicsContext.restoreGraphicsState()
 
