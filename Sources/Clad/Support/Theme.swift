@@ -7,12 +7,15 @@ import Cocoa
 //
 // El vidrio es el del sistema: NSGlassEffectView y NSGlassEffectContainerView (AppKit, macOS 26 o más nuevo).
 // No hay imitación con blur a mano: antes de macOS 26 el estilo Glass aparece apagado y se queda el pixel.
+// Esas clases solo existen en el SDK de macOS 26 (Swift 6.2, Xcode 26): con herramientas más viejas se compila sin Glass.
 
 enum UITheme: String {
     case pixel, glass
 
     static var glassAvailable: Bool {
+        #if compiler(>=6.2)
         if #available(macOS 26, *) { return true }
+        #endif
         return false
     }
 
@@ -31,6 +34,7 @@ enum UITheme: String {
 
 /// Todo lo de macOS 26 pasa por aquí, para que el resto del código no se llene de `#available`
 enum Glass {
+    #if compiler(>=6.2)
     /// Vidrio del sistema. nil antes de macOS 26.
     static func make(cornerRadius: CGFloat) -> NSView? {
         guard #available(macOS 26, *) else { return nil }
@@ -62,6 +66,13 @@ enum Glass {
     static func setTint(_ glass: NSView, _ color: NSColor?) {
         if #available(macOS 26, *), let g = glass as? NSGlassEffectView, g.tintColor != color { g.tintColor = color }
     }
+    #else
+    static func make(cornerRadius: CGFloat) -> NSView? { nil }
+    static func container(spacing: CGFloat) -> NSView? { nil }
+    static func setContent(_ glass: NSView, _ content: NSView) {}
+    static func setCornerRadius(_ glass: NSView, _ r: CGFloat) {}
+    static func setTint(_ glass: NSView, _ color: NSColor?) {}
+    #endif
 }
 
 /// Vista que no recibe clics: lo que va encima del menú radial (vidrios y etiqueta) deja pasar el mouse al menú
