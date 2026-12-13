@@ -143,14 +143,16 @@ final class Dictation: NSObject, NSWindowDelegate {
 
     /// El "tap" del micrófono. En macOS 27 la versión de siempre quedó obsoleta: la nueva avisa si falla, y como no
     /// trae nombre limpio para Swift en este SDK se llama con "__" (y su "error: ()" es así como Swift la importa).
+    /// La nueva solo existe en el SDK de macOS 27 (Swift 6.4, Xcode 27): con herramientas de macOS 26 se compila sin ella.
     static func installTap(on node: AVAudioNode, format: AVAudioFormat, _ block: @escaping AVAudioNodeTapBlock) -> Error? {
+        #if compiler(>=6.4)
         if #available(macOS 27, *) {
             do { try node.__installTap(onBus: 0, bufferSize: 1024, format: format, error: (), block: block); return nil }
             catch { return error }
-        } else {
-            node.installTap(onBus: 0, bufferSize: 1024, format: format, block: block)
-            return nil
         }
+        #endif
+        node.installTap(onBus: 0, bufferSize: 1024, format: format, block: block)
+        return nil
     }
 
     // MARK: Empezar

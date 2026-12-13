@@ -17,7 +17,7 @@ Hay cuatro reglas que no cambian: la IA nunca ejecuta nada, solo propone; todo l
 
 ## Instalarlo
 
-Clad no se descarga ya armada: bajas el código y tu Mac la arma con un comando. Necesitas un Mac con Apple Silicon y las herramientas de línea de comandos de Xcode (`xcode-select --install`). Hoy se arma y se usa en macOS 27; en versiones anteriores no se ha probado.
+Clad no se descarga ya armada: bajas el código y tu Mac la arma con un comando. Necesitas un Mac con Apple Silicon y las herramientas de línea de comandos de Xcode (`xcode-select --install`). Se usa a diario en macOS 27 y está preparado para armarse también en macOS 26; en versiones anteriores no se ha probado.
 
 ```bash
 git clone -b estable https://github.com/sushiplet00/clad-pet.git

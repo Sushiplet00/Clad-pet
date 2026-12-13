@@ -8,7 +8,7 @@ Lo que esta guía no pudo comprobar en un Mac de verdad va marcado como *(sin pr
 
 Necesitas:
 
-- Un Mac con Apple Silicon. Clad se ha armado y usado en macOS 27; la app dice que corre desde macOS 14, pero en versiones anteriores a la 27 no se ha probado *(sin probar)*.
+- Un Mac con Apple Silicon y macOS 26 o 27. Clad se usa a diario en macOS 27. En macOS 26 debería armarse y andar igual, salvo dos detalles menores (ver el paso 2), pero todavía nadie lo ha probado en un Mac con esa versión *(sin probar)*. La app dice que corre desde macOS 14; en 14 y 15 tampoco se ha probado.
 - Las herramientas de línea de comandos de Xcode, que traen el compilador de Swift. Se instalan gratis en el paso 2. Xcode completo no hace falta.
 - Una IA, si quieres. Clad funciona sin IA, con reglas por palabras clave; lo que más se pierde es el chat libre. Las opciones se eligen después en Ajustes > IA, y ninguna tiene cobro de parte de Clad:
   - El modelo de Apple, gratis y dentro del Mac. Pide macOS 26 o más nuevo y Apple Intelligence activado. Se equivoca más que Claude.
@@ -27,7 +27,9 @@ xcode-select --install
 
 Aparece una ventana de macOS: toca Instalar y espera a que termine (unos minutos). Si dice que ya están instaladas, sigue al paso 3.
 
-Clad usa partes de macOS 27, así que las herramientas tienen que estar al día. Si ya las tenías de antes, revisa en Ajustes del Sistema > General > Actualización de software que no haya una actualización pendiente de "Command Line Tools".
+Las herramientas tienen que ser las de tu versión de macOS. Si ya las tenías de antes, revisa en Ajustes del Sistema > General > Actualización de software que no haya una actualización pendiente de "Command Line Tools".
+
+Con las herramientas de macOS 26, Clad se arma sin dos cosas que solo existen en macOS 27: el dictado usa la forma anterior de escuchar el micrófono, y cuando el modelo de Apple falla muestra el mensaje de Apple tal cual en vez de explicarlo en palabras simples. Todo lo demás es igual.
 
 ## 3. Bajar el código
 
@@ -144,7 +146,7 @@ El ZIP no guardó el permiso de ejecución. Usa `bash build-app.sh`, como dice e
 
 ### Errores de compilación que nombran `__installTap`, `NSGlassEffectView` o `LanguageModelError`
 
-Tus herramientas de Xcode son más viejas que macOS 27. Actualízalas (paso 2) o, si tu Mac no llega a macOS 27, este código todavía no compila ahí *(sin probar en versiones anteriores)*.
+Este código ya no debería pedir nada de macOS 27 con las herramientas de macOS 26. Si igual aparecen, es probable que tengas una versión de las herramientas que no calza con tu macOS: actualízalas (paso 2). Si sigue fallando, abre un issue en el repositorio con el error completo.
 
 ### `⚠︎ No encontré el certificado "…" en el llavero: firmo ad-hoc.`
 

@@ -142,8 +142,9 @@ enum AppleModel {
 
     /// El error en palabras para el usuario. En macOS 27 los errores del modelo pasaron a `LanguageModelError`
     /// (el `GenerationError` de macOS 26 quedó obsoleto); en macOS 26 se muestra el mensaje de Apple tal cual.
+    /// `LanguageModelError` solo existe en el SDK de macOS 27 (Swift 6.4): con herramientas de macOS 26 se salta.
     static func explain(_ error: Error) -> String {
-        #if canImport(FoundationModels)
+        #if canImport(FoundationModels) && compiler(>=6.4)
         if #available(macOS 27.0, *), let e = error as? LanguageModelError {
             switch e {
             case .contextSizeExceeded: return "Es demasiado texto para el modelo de Apple. Prueba con algo más corto."
