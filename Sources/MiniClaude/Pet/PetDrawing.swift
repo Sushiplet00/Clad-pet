@@ -159,7 +159,9 @@ extension Pet {
             else if blink { want = .blink }
             drawnPose = character.resolve(want)
             if let f = character.frame(want, t: t) {
-                let x0 = (19 - f.width) / 2, y0 = 1 + (sitting ? 2 : 0)      // centrado, la última fila en los pies
+                let s = character.pixel                                       // 1, o 0,5 para dibujos con más detalle
+                let x0 = ((19 - CGFloat(f.width) * s) / 2 / s).rounded(.down) * s   // centrado
+                let y0: CGFloat = 1 + (sitting ? 2 : 0)                       // la última fila en los pies
                 let flip = character.facesLeft && look.x > 0 && !cam    // dibujado mirando a la izquierda: se da vuelta hacia el puntero
                 for y in 0..<f.height {
                     for x in 0..<f.width {
@@ -171,7 +173,7 @@ extension Pet {
                         case .eyes: c = eyes
                         case .fixed(let fixed): c = fixed
                         }
-                        px(CGFloat(x0 + x), CGFloat(y0 + y), 1, 1, c)
+                        px(x0 + CGFloat(x) * s, y0 + CGFloat(y) * s, s, s, c)
                     }
                 }
             }

@@ -805,8 +805,9 @@ final class RadialMenu: NSView {
             (text as NSString).draw(at: NSPoint(x: -s.width / 2, y: -s.height / 2), withAttributes: attrs)
         } else {
             ctx.shouldAntialias = false
-            let rows = item.icon, cell: CGFloat = 2
+            let rows = item.icon
             let w = CGFloat(rows.map(\.count).max() ?? 0), h = CGFloat(rows.count)
+            let cell: CGFloat = min(2, 30 / max(w, h, 1))     // un personaje con más detalle se achica para caber
             let ox = (-w * cell / 2).rounded(), oy = (h * cell / 2).rounded()
             for (j, row) in rows.enumerated() {
                 for (k, ch) in row.enumerated() {

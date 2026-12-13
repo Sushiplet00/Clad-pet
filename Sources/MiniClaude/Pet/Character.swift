@@ -31,7 +31,8 @@ import Cocoa
 //     "cabeza": 11,                  // fila donde termina la cabeza (para el gorro, los audífonos y la telaraña)
 //     "cuadrosPorSegundo": 4,        // velocidad de las poses con varios cuadros
 //     "conObjeto": ["laptop"],       // poses que ya traen su objeto dibujado: ahí no se pone el de Clad
-//     "mira": "izquierda"            // si el dibujo mira a un lado: se da vuelta hacia el puntero
+//     "mira": "izquierda",           // si el dibujo mira a un lado: se da vuelta hacia el puntero
+//     "pixel": 0.5                   // 0,5: cada pixel del dibujo mide medio pixel de Clad (dibujos de hasta 38 de ancho)
 //   }
 //
 // Pose en .txt: una fila por línea, de arriba hacia abajo. "." o espacio = vacío, "o" cuerpo, "p" patas, "e" ojos,
@@ -97,6 +98,8 @@ final class PetCharacter {
     var ownProps: Set<PetPose> = []
     /// Dibujado mirando a la izquierda: se da vuelta cuando el puntero está a su derecha
     var facesLeft = false
+    /// Cuánto mide un pixel del dibujo en pixeles de Clad: 0,5 deja usar dibujos del doble de detalle (hasta 38 de ancho)
+    var pixel: CGFloat = 1
 
     var builtIn: Bool { folder == nil }
 
@@ -251,6 +254,7 @@ final class PetCharacter {
                              headTop: headTop, fps: fps, palette: palette, folder: dir, poses: poses)
         c.ownProps = Set((json["conObjeto"] as? [String] ?? []).compactMap { PetPose(rawValue: $0) })
         c.facesLeft = (json["mira"] as? String)?.lowercased() == "izquierda"
+        c.pixel = (json["pixel"] as? NSNumber).map { $0.doubleValue == 0.5 ? 0.5 : 1 } ?? 1
         return .success(c)
     }
 
@@ -367,6 +371,7 @@ final class PetCharacter {
     (los objetos flotan a su lado). "aceptaColor": true si quieres que la "o" tome el color de Ajustes.
     "conObjeto": las poses donde dibujaste el objeto tú (ahí Clad no pone el suyo encima).
     "mira": "izquierda" si tu dibujo mira a la izquierda: se da vuelta para mirar hacia el puntero.
+    "pixel": 0.5 si dibujaste con el doble de detalle (hasta 38 de ancho): cada pixel mide la mitad.
     Para olvidar un personaje, borra su carpeta.
     """
 }
