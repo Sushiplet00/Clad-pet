@@ -47,7 +47,7 @@ enum CacheClean {
         var clean: [Entry] = [], skipped: [(String, String, Int64)] = []
         for u in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? [] {
             let name = u.lastPathComponent
-            if name.hasPrefix(".") || name.lowercased().hasPrefix("com.apple.") || appleNames.contains(name) || name == "MiniClaude" { continue }
+            if name.hasPrefix(".") || name.lowercased().hasPrefix("com.apple.") || appleNames.contains(name) || ["Clad", "local.clad", "MiniClaude", "local.miniclaude"].contains(name) { continue }
             let sz = size(of: u)
             if sz < 1_000_000 { continue }
             if let app = belongsToRunning(name, running: running) { skipped.append((name, app, sz)); continue }

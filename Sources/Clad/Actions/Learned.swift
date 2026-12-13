@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 // (VNGenerateImageFeaturePrintRequest: una "huella" de cómo se ve la imagen) y propone el plan; nada se mueve sin tu sí.
 // Nada sale del Mac: ni las fotos ni las huellas. Las huellas no se guardan, se calculan cada vez.
 //
-// Todo lo guardado se puede leer en el Finder: ~/Library/Application Support/MiniClaude/aprendido/<Categoría>/
+// Todo lo guardado se puede leer en el Finder: ~/Library/Application Support/Clad/aprendido/<Categoría>/
 //   ejemplo-1.jpg, ejemplo-2.jpg…  copias chicas (512 px) de tus ejemplos
 //   destino.txt                    la carpeta de destino, si elegiste una (una línea con la ruta)
 // Borrar la carpeta = olvidar la categoría.

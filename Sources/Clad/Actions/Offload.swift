@@ -118,7 +118,7 @@ enum Offload {
                              free: card.free, threshold: threshold))
     }
 
-    /// Dónde queda en la tarjeta: SD/Mini Claude/Descargas/subcarpeta/archivo
+    /// Dónde queda en la tarjeta: SD/Clad/Descargas/subcarpeta/archivo
     /// Dónde queda en la tarjeta: SD/Clad/<tipo>/<año>/archivo (Videos/2025/viaje.mov).
     /// Por tipo primero porque en la tarjeta uno busca "los videos" antes que "lo de marzo", y lo que se manda
     /// son sobre todo videos, fotos e instaladores; el año (de cuando se creó) evita carpetas de miles de archivos.

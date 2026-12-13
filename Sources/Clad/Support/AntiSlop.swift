@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Filtro antislop para lo que Mini Claude redacta
+// MARK: - Filtro antislop para lo que Clad redacta
 // Sale del catálogo de la skill anti-slop (secciones 12 a 15: copy en inglés y en español de Chile,
 // estructura, puntuación y microcopy). Dos capas:
 //   1. `rules` va en el prompt para que Haiku no los escriba.

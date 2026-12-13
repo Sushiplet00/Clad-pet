@@ -247,7 +247,7 @@ enum Music {
     }
 }
 
-// MARK: - Mini Claude DJ
+// MARK: - Clad DJ
 
 extension Pet {
     func setDJ(_ on: Bool) {

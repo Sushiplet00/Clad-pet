@@ -1,6 +1,6 @@
-// Mini Claude: una mascota pixelada que pasea por la pantalla, reacciona al cursor,
+// Clad: una mascota pixelada que pasea por la pantalla, reacciona al cursor,
 // baila cuando suena música, se sienta a mirar cuando ves un video y te deja chatear con Claude Haiku.
-// Armar la app:  ./build-app.sh   (compila todo Sources/, firma e instala /Applications/MiniClaude.app)
+// Armar la app:  ./build-app.sh   (compila todo Sources/, firma e instala /Applications/Clad.app)
 // Salir: clic derecho sobre él → Clad → Salir
 
 import Cocoa
@@ -18,6 +18,11 @@ if let id = Bundle.main.bundleIdentifier,
    NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current }) {
     exit(0)
 }
+
+// La app se llamaba MiniClaude: trae sus ajustes y su carpeta (Store.swift → Legacy) y cierra la copia vieja si sigue abierta
+Legacy.migrateDefaults()
+_ = supportDir
+Legacy.quitOldApp()
 
 // Trae los registros de deshacer y el tamaño de la SD de la versión suelta anterior (~/MiniClaude)
 do {
@@ -70,6 +75,13 @@ pet.onDictationChange = { [weak pill] in pill?.update(asleep: pet.sleepMode) }
 // Primer arranque: "Sobre ti", una sola vez ("Ahora no" también cuenta). Después vive en Ajustes → Sobre ti
 if !Profile.exists && !Profile.asked {
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { pet.say("¡hola!", 1.5); ProfileWindow.shared.show(pet: pet, firstRun: true) }
+}
+
+// Primer arranque después del cambio de nombre: "Abrir al iniciar sesión" era de MiniClaude.app y no se puede traer
+if Legacy.hadOldApp && SMAppService.mainApp.status != .enabled {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+        pet.say("ahora me llamo Clad. Si me abría al iniciar sesión, actívalo otra vez en Ajustes → General", 7)
+    }
 }
 
 let timer = Timer(timeInterval: 1.0 / 60, target: pet, selector: #selector(Pet.tick), userInfo: nil, repeats: true)

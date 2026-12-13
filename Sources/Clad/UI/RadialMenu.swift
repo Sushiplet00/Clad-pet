@@ -1,7 +1,7 @@
 import Cocoa
 import ServiceManagement
 
-// MARK: - Menú radial (clic derecho): burbujas que salen de Mini Claude, en vez de un NSMenu
+// MARK: - Menú radial (clic derecho): burbujas que salen de Clad, en vez de un NSMenu
 // Las acciones son las mismas de siempre; solo cambia cómo se llega a ellas.
 // Ojo: VoiceOver no lee estas burbujas (el NSMenu sí lo hacía).
 
@@ -316,7 +316,7 @@ final class RadialPanel: NSPanel {
 }
 
 /// Ventana transparente del tamaño de la pantalla, encima de todo, con las burbujas.
-/// Las burbujas principales salen en un arco hacia arriba (Mini Claude vive pegado al borde de abajo).
+/// Las burbujas principales salen en un arco hacia arriba (Clad vive pegado al borde de abajo).
 /// Cada burbuja mantiene siempre su dirección: si no cabe (en una esquina o junto al Dock), el arco
 /// entero se corre lo justo, en vez de girar o reordenarse. Así la mano aprende dónde está cada cosa.
 final class RadialMenu: NSView {
@@ -334,7 +334,7 @@ final class RadialMenu: NSView {
     var levels: [[Node]] = []               // 0 = principales; 1, 2… = las que salen de la elegida
     var path: [Int] = []                    // qué burbuja está abierta en cada nivel
     var hub = CGPoint.zero                  // centro del arco principal
-    var petHub = CGPoint.zero               // centro del cuerpo de Mini Claude
+    var petHub = CGPoint.zero               // centro del cuerpo de Clad
     var petRect = NSRect.zero
     var area = NSRect.zero                  // donde caben las burbujas (sin la barra de menús)
     var hover: (level: Int, index: Int)?
@@ -581,7 +581,7 @@ final class RadialMenu: NSView {
     }
 
     /// Las que salen de una burbuja: un abanico hacia afuera. Si se sale de la pantalla o choca con otra
-    /// burbuja (o con Mini Claude), prueba girarlo un poco y después abrirlo más lejos
+    /// burbuja (o con Clad), prueba girarlo un poco y después abrirlo más lejos
     func fanOut(level l: Int, index i: Int) -> [Node] {
         let parent = levels[l][i]
         let items = parent.item.children
@@ -716,7 +716,7 @@ final class RadialMenu: NSView {
         guard !levels.isEmpty else { return }
         let now = CACurrentMediaTime()
 
-        // Si el arco se tuvo que correr, un camino de puntos lo une con Mini Claude
+        // Si el arco se tuvo que correr, un camino de puntos lo une con Clad
         if hypot(hub.x - petHub.x, hub.y - petHub.y) > 4 {
             dots(from: petHub, to: hub, startGap: 26, endGap: 0)
             dotColor.setFill()

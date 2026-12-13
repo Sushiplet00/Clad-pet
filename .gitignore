@@ -1,5 +1,7 @@
 /build/
 *.app
 /MiniClaude
+/Clad
+.firma
 ultimo-*.json
 .DS_Store

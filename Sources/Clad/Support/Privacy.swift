@@ -27,7 +27,9 @@ enum Privacy {
     static var oldChatsDir: URL {
         let base = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude")
-        let name = String(supportDir.path.map { c -> Character in c.isASCII && (c.isLetter || c.isNumber) ? c : "-" })
+        // Esas conversaciones son de cuando la app se llamaba MiniClaude: la carpeta lleva la ruta vieja, no supportDir
+        let oldSupport = supportDir.deletingLastPathComponent().appendingPathComponent(Legacy.folder)
+        let name = String(oldSupport.path.map { c -> Character in c.isASCII && (c.isLetter || c.isNumber) ? c : "-" })
         return base.appendingPathComponent("projects").appendingPathComponent(name)
     }
 
@@ -45,7 +47,7 @@ enum Privacy {
         return failed
     }
 
-    /// Un archivo que Clad guarda en ~/Library/Application Support/MiniClaude/
+    /// Un archivo que Clad guarda en ~/Library/Application Support/Clad/
     struct Stored {
         let title: String
         let url: URL
@@ -409,7 +411,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                 }
             }]))
         v.append(fileRow("Preferencias", "Color, tamaño, IA elegida, ciudad del clima, carpetas vigiladas, interruptores. "
-                         + "Las guarda macOS para Clad (local.miniclaude).", buttons: []))
+                         + "Las guarda macOS para Clad (local.clad).", buttons: []))
         v.append(row([button("Abrir la carpeta de Clad") { _ = NSWorkspace.shared.open(supportDir) }]))
         return v
     }

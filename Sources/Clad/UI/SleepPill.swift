@@ -18,7 +18,7 @@ final class SleepPill: NSObject {
     /// Mientras dicta, la pill es el botón para detenerlo
     @objc func toggle() { if pet.dictation.listening { pet.dictation.stop() } else { pet.toggleSleep() } }
 
-    /// Dibuja la pill: cápsula oscura con un Mini Claude pixelado y el estado
+    /// Dibuja la pill: cápsula oscura con un Clad pixelado y el estado
     func update(asleep: Bool) {
         let listening = pet.dictation.listening
         item.button?.toolTip = listening ? "Clad te está escuchando: clic para detenerlo"
@@ -33,7 +33,7 @@ final class SleepPill: NSObject {
         let img = NSImage(size: size, flipped: false) { r in
             NSColor(white: 0.08, alpha: 0.55).setFill()
             NSBezierPath(roundedRect: r.insetBy(dx: 0, dy: 1), xRadius: (h - 2) / 2, yRadius: (h - 2) / 2).fill()
-            // Mini Claude en miniatura (unidad de 1 punto)
+            // Clad en miniatura (unidad de 1 punto)
             NSGraphicsContext.current?.shouldAntialias = false
             let ox: CGFloat = 9, oy: CGFloat = 4
             func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ hh: CGFloat, _ c: NSColor) { c.setFill(); NSRect(x: ox + x, y: oy + y, width: w, height: hh).fill() }

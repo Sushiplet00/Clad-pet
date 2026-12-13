@@ -3,7 +3,7 @@ import EventKit
 
 // MARK: - Agenda: añadir eventos rápido y organizar la semana en el Calendario
 // Lo único que escribe en el Calendario. Siempre: plan → "sí" → se crean; cada tanda queda en una pila
-// para deshacer (borra solo los eventos que creó Mini Claude y que no cambiaste después).
+// para deshacer (borra solo los eventos que creó Clad y que no cambiaste después).
 // Haiku solo propone JSON con títulos y horas; Swift valida cada evento antes de mostrarlo.
 
 enum Agenda {
@@ -341,7 +341,7 @@ enum Agenda {
 
     static var canUndo: Bool { !loadStack().isEmpty }
 
-    /// Borra la última tanda que agregó Mini Claude. Si cambiaste el título o la hora de un evento, ese se queda.
+    /// Borra la última tanda que agregó Clad. Si cambiaste el título o la hora de un evento, ese se queda.
     static func undoLast() -> (removed: Int, kept: Int)? {
         var st = loadStack()
         guard let last = st.popLast(), hasAccess() else { return nil }

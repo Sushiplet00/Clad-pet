@@ -1,10 +1,10 @@
 import Cocoa
 
-// MARK: - Sobre ti: lo que TÚ le cuentas a Mini Claude (perfil.json)
+// MARK: - Sobre ti: lo que TÚ le cuentas a Clad (perfil.json)
 
-/// La única cosa sobre ti que Mini Claude guarda, y solo porque tú la escribes a propósito en "Sobre ti".
-/// Regla: lo que declaras se guarda; lo que Mini Claude observa (lo que lees, escribes, escuchas, el portapapeles,
-/// las apps que usas) NO se guarda, y Mini Claude nunca agrega nada a este archivo por su cuenta.
+/// La única cosa sobre ti que Clad guarda, y solo porque tú la escribes a propósito en "Sobre ti".
+/// Regla: lo que declaras se guarda; lo que Clad observa (lo que lees, escribes, escuchas, el portapapeles,
+/// las apps que usas) NO se guarda, y Clad nunca agrega nada a este archivo por su cuenta.
 /// Por eso `save` solo se llama desde la ventana "Sobre ti" (ProfileWindow). Si algún día quisiera aprender algo,
 /// tiene que preguntártelo y tú confirmarlo en esa misma ventana.
 struct Profile: Codable, Equatable {
@@ -43,7 +43,7 @@ struct Profile: Codable, Equatable {
         return true
     }
 
-    /// Borra el archivo entero. Después de esto Mini Claude no sabe nada de ti
+    /// Borra el archivo entero. Después de esto Clad no sabe nada de ti
     @discardableResult
     static func erase() -> Bool {
         current = nil

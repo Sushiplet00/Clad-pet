@@ -98,7 +98,7 @@ enum Writing {
     static func copy(_ s: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(s, forType: .string)
-        ContextSense.ownChange = NSPasteboard.general.changeCount    // lo copió Mini Claude, no tú
+        ContextSense.ownChange = NSPasteboard.general.changeCount    // lo copió Clad, no tú
     }
 
     static func detect(_ s: String) -> String? {
