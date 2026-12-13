@@ -471,7 +471,7 @@ final class RadialMenu: NSView {
 
         // Clad: lo que es de él mismo. Ajustes abre la ventana; Lo último que hice es el único deshacer.
         let pending = History.pendingCount + (MailOrganize.canUndo ? 1 : 0) + (Agenda.canUndo ? 1 : 0)
-        let clad = RadialItem(label: "Clad", icon: PetLook.miniIcon, children: [
+        let clad = RadialItem(label: "Clad", icon: PetCharacter.current.miniIcon, children: [
             RadialItem(label: "Ajustes…", symbol: "gearshape", opensWindow: true, icon: RadialIcons.gear,
                        note: "Apariencia, IA, archivos, memoria y privacidad", action: { p.openSettings(.general) }),
             RadialItem(label: "Lo último que hice", symbol: "clock.arrow.circlepath", opensWindow: true, icon: RadialIcons.undo,

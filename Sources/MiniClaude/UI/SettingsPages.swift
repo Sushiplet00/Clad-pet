@@ -223,7 +223,36 @@ extension SettingsWindow {
             self.preview?.needsDisplay = true
         }
 
+        // Personaje: el de siempre y los de la carpeta personajes/ (se vuelve a mirar cada vez que se arma la página)
+        PetCharacter.reload()
+        let me = PetCharacter.current
+        v.append(heading("Personaje"))
+        let pick: [NSView] = PetCharacter.all.map { c in
+            let b = SettingsButton(title: c.name, target: nil, action: nil).on { [weak self] _ in
+                PetCharacter.currentID = c.id; changed("✨"); self?.render()
+            }
+            b.bezelStyle = .recessed; b.setButtonType(.pushOnPushOff); b.controlSize = .small
+            b.state = me.id == c.id ? .on : .off
+            return b
+        }
+        var at = 0
+        while at < pick.count { v.append(row(Array(pick[at..<min(at + 4, pick.count)]))); at += 4 }
+        if !me.builtIn {
+            let missing = me.missing
+            v.append(para((me.hold == .floating ? "Sin brazos: lo que sostiene flota a su lado. " : "Sostiene los objetos con las manos. ")
+                + (missing.isEmpty ? "Tiene todas las poses."
+                   : "Le faltan \(missing.count) poses; se ven con la más parecida que tenga (\(missing.prefix(4).map { $0.rawValue }.joined(separator: ", "))\(missing.count > 4 ? "…" : ""))."),
+                small: true))
+        }
+        for (folder, why) in PetCharacter.problems {
+            v.append(para("No pude leer «\(folder)»: \(why).", small: true))
+        }
+        v.append(row([button("Abrir la carpeta de personajes") { PetCharacter.revealFolder() }]))
+        v.append(para("Cada carpeta ahí es un personaje, con sus poses en texto o en PNG (el LEEME explica cómo). "
+            + "Se quedan en tu Mac: no son parte de Clad ni se suben a ningún lado. Clad viene solo con el de siempre.", small: true))
+
         v.append(heading("Color"))
+        let colorable = me.acceptsColor
         var swatches: [NSView] = PetLook.palettes.map { c in
             let b = SettingsButton(title: c.name, target: nil, action: nil).on { [weak self] _ in
                 PetLook.colorID = c.id; changed("✨"); self?.render()
@@ -231,16 +260,19 @@ extension SettingsWindow {
             b.bezelStyle = .recessed; b.setButtonType(.pushOnPushOff); b.controlSize = .small
             b.image = swatch(c.body, eyes: c.eyes); b.imagePosition = .imageLeft
             b.state = PetLook.colorID == c.id ? .on : .off
+            b.isEnabled = colorable
             return b
         }
         let other = SettingsButton(title: "Otro color…", target: nil, action: nil).on { _ in ColorPicker.open(for: p) }
+        other.isEnabled = colorable
         other.bezelStyle = .recessed; other.setButtonType(.pushOnPushOff); other.controlSize = .small
-        if PetLook.colorID == "propio" { other.image = swatch(PetLook.body, eyes: PetLook.eyes); other.imagePosition = .imageLeft }
+        if PetLook.colorID == "propio" { other.image = swatch(PetLook.custom.body, eyes: PetLook.custom.eyes); other.imagePosition = .imageLeft }
         other.state = PetLook.colorID == "propio" ? .on : .off
         swatches.append(other)
         v.append(row(Array(swatches.prefix(4))))
         v.append(row(Array(swatches.dropFirst(4))))
-        v.append(para("«Otro color…» abre los lápices de macOS. Con colores oscuros los ojos se aclaran solos.", small: true))
+        v.append(para(colorable ? "«Otro color…» abre los lápices de macOS. Con colores oscuros los ojos se aclaran solos."
+            : "\(me.name) tiene sus propios colores. Tu color se guarda para cuando vuelvas a uno que lo acepte.", small: true))
 
         v.append(heading("Tamaño"))
         v.append(row([segmented(PetLook.sizes.map { $0.label }, selected: PetLook.sizes.firstIndex { $0.id == PetLook.sizeID }) { i in
