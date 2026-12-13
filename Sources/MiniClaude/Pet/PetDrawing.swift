@@ -77,6 +77,10 @@ extension Pet {
         NSColor(white: 0, alpha: 0.16).setFill()
         NSRect(x: 5 * U, y: 0, width: 9 * U, height: U).fill()
 
+        // La pose que dibujó otro personaje (nil = Clad): si la dibujó con su objeto ("conObjeto"), no se pone el de Clad
+        var drawnPose: PetPose? = nil
+        func ownsProp(_ p: PetPose) -> Bool { drawnPose == p && character.ownProps.contains(p) }
+
         if character.builtIn {
             // patas (sentado no se ven): arriba en tono oscuro, el pie del color del cuerpo; la que se levanta pierde el pie
             if !sitting {
@@ -153,11 +157,13 @@ extension Pet {
             else if walking && !sitting { want = pose == .trot ? .trot : .walk }
             else if sitting { want = .sit }
             else if blink { want = .blink }
+            drawnPose = character.resolve(want)
             if let f = character.frame(want, t: t) {
                 let x0 = (19 - f.width) / 2, y0 = 1 + (sitting ? 2 : 0)      // centrado, la última fila en los pies
+                let flip = character.facesLeft && look.x > 0 && !cam    // dibujado mirando a la izquierda: se da vuelta hacia el puntero
                 for y in 0..<f.height {
                     for x in 0..<f.width {
-                        guard let k = f.at(x, y) else { continue }
+                        guard let k = f.at(flip ? f.width - 1 - x : x, y) else { continue }
                         let c: NSColor
                         switch k {
                         case .body: c = body
@@ -212,13 +218,13 @@ extension Pet {
 
         // celular visto desde atrás, con la cámara
         lift = drift
-        if phone {
+        if phone && !ownsProp(.phone) {
             px(8, 2, 3, 5, ink)
             px(9, 5, 1, 1, rgb(123, 121, 119))
         }
 
         // libro visto desde afuera: borde de las hojas, tapas, lomo y una hoja que se levanta al darla vuelta
-        if book {
+        if book && !ownsProp(.book) {
             let blue = rgb(97, 112, 157), spine = rgb(64, 82, 123), back = rgb(146, 162, 201)
             let paper = rgb(250, 245, 228), gold = rgb(243, 203, 110)
             px(5, 6, 9, 1, paper)
@@ -234,7 +240,7 @@ extension Pet {
         }
 
         // laptop vista desde atrás: tapa plateada con logo, base y manitos tecleando
-        if laptop {
+        if laptop && !ownsProp(.laptop) {
             px(6, 3, 7, 4, rgb(211, 209, 205))
             px(9, 4, 1, 2, .white)                                // logo
             px(5, 2, 9, 1, rgb(150, 148, 144))                    // base
@@ -244,7 +250,7 @@ extension Pet {
 
         lift = 0
         // tornamesa de DJ: mueble oscuro, disco girando, luces que parpadean y manitos haciendo scratch
-        if deck && !phone && !book {
+        if deck && !phone && !book && !ownsProp(.dj) {
             let wood = NSColor(white: 0.20, alpha: 1), top = NSColor(white: 0.36, alpha: 1)
             px(1, 2, 17, 3, wood)
             px(1, 5, 17, 1, top)
@@ -263,7 +269,7 @@ extension Pet {
 
         lift = drift
         // cámara de fotos frente a la cara: sube, apunta y dispara el flash
-        if cam {
+        if cam && !ownsProp(.camera) {
             let e = t - cameraStart
             let lift: CGFloat = e < 0.25 ? -3 : (e > 1.9 ? -2 : 0)
             let dark = rgb(72, 72, 72), ring = rgb(157, 157, 157)
@@ -283,7 +289,7 @@ extension Pet {
         }
 
         // cuerda para saltar: pasa por arriba, adelante, por debajo (y él salta) y por detrás
-        if roping {
+        if roping && !ownsProp(.rope) {
             let pink = rgb(240, 143, 157)
             switch ropeFrame {
             case 0: px(3, 7, 1, 7, pink); px(15, 7, 1, 7, pink); px(3, 13, 13, 1, pink)        // arriba de la cabeza
@@ -294,7 +300,7 @@ extension Pet {
         }
 
         // escoba (ordenar o barrer por gusto): mango en diagonal desde la mano derecha, amarra roja y cerdas
-        if sweeping {
+        if sweeping && !ownsProp(.sweep) {
             let wood = rgb(158, 111, 66)
             let s = CGFloat(Int((sin(t * 12) * 1.2).rounded()))  // el cepillo va y viene
             px(16, 7, 1, 2, wood); px(15, 5, 1, 2, wood); px(14 + s, 3, 1, 2, wood)
@@ -309,7 +315,7 @@ extension Pet {
         }
 
         // pincel pintando: sube y baja, con la punta del color de la carpeta y manchitas en el suelo
-        if cleaning && tool == .brush {
+        if cleaning && tool == .brush && !ownsProp(.brush) {
             let sw = CGFloat(Int((sin(t * 10) * 1.2).rounded()))
             let wood = rgb(160, 111, 67)
             px(16, 7 + sw, 1, 2, wood); px(17, 6 + sw, 1, 1, wood)
@@ -324,7 +330,7 @@ extension Pet {
 
         lift = 0
         // basurero gris al lado: la tapa se abre y cae un papelito cada tanto
-        if cleaning && tool == .trash {
+        if cleaning && tool == .trash && !ownsProp(.trash) {
             let bin = rgb(157, 157, 157), binDark = rgb(120, 120, 120)
             let open = Int(t * 3) % 2 == 0
             px(14, 0, 4, 4, bin)
@@ -337,7 +343,7 @@ extension Pet {
 
         lift = drift
         // caja de cartón con una tarjeta SD pintada, cargada con los dos brazos
-        if boxing {
+        if boxing && !ownsProp(.box) {
             let bob = CGFloat(Int(t * 6) % 2)
             px(5, 2 + bob, 9, 3, rgb(198, 150, 92))
             px(5, 5 + bob, 9, 1, rgb(158, 116, 64))               // tapas

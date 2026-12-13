@@ -29,7 +29,9 @@ import Cocoa
 //     "colores": {"k": "#1A1714"},   // otras letras que uses en los .txt
 //     "objetos": "flotan",           // "manos": los sostiene con las manos · "flotan": sin brazos, flotan a su lado
 //     "cabeza": 11,                  // fila donde termina la cabeza (para el gorro, los audífonos y la telaraña)
-//     "cuadrosPorSegundo": 4         // velocidad de las poses con varios cuadros
+//     "cuadrosPorSegundo": 4,        // velocidad de las poses con varios cuadros
+//     "conObjeto": ["laptop"],       // poses que ya traen su objeto dibujado: ahí no se pone el de Clad
+//     "mira": "izquierda"            // si el dibujo mira a un lado: se da vuelta hacia el puntero
 //   }
 //
 // Pose en .txt: una fila por línea, de arriba hacia abajo. "." o espacio = vacío, "o" cuerpo, "p" patas, "e" ojos,
@@ -90,6 +92,11 @@ final class PetCharacter {
     /// nil = el de siempre, dibujado en código
     let folder: URL?
     let poses: [PetPose: [Frame]]
+    /// Poses que el personaje dibujó con su propio objeto (por ejemplo una máquina de escribir en vez de la laptop):
+    /// en esas no se pone el objeto de Clad encima
+    var ownProps: Set<PetPose> = []
+    /// Dibujado mirando a la izquierda: se da vuelta cuando el puntero está a su derecha
+    var facesLeft = false
 
     var builtIn: Bool { folder == nil }
 
@@ -240,8 +247,11 @@ final class PetCharacter {
         guard poses[.idle] != nil else {
             return .failure(LoadError(message: "falta la pose obligatoria quieto.txt o quieto.png"))
         }
-        return .success(PetCharacter(id: "carpeta:" + dir.lastPathComponent, name: name, acceptsColor: accepts, hold: hold,
-                                     headTop: headTop, fps: fps, palette: palette, folder: dir, poses: poses))
+        let c = PetCharacter(id: "carpeta:" + dir.lastPathComponent, name: name, acceptsColor: accepts, hold: hold,
+                             headTop: headTop, fps: fps, palette: palette, folder: dir, poses: poses)
+        c.ownProps = Set((json["conObjeto"] as? [String] ?? []).compactMap { PetPose(rawValue: $0) })
+        c.facesLeft = (json["mira"] as? String)?.lowercased() == "izquierda"
+        return .success(c)
     }
 
     /// quieto.txt, o quieto.png, o quieto-1.png, quieto-2.png…
@@ -348,11 +358,15 @@ final class PetCharacter {
       "colores": {"k": "#1A1714"},
       "objetos": "flotan",
       "cabeza": 11,
-      "cuadrosPorSegundo": 4
+      "cuadrosPorSegundo": 4,
+      "conObjeto": ["laptop"],
+      "mira": "izquierda"
     }
 
     "objetos": "manos" si tu personaje tiene brazos para sostener la escoba o la caja; "flotan" si no tiene
     (los objetos flotan a su lado). "aceptaColor": true si quieres que la "o" tome el color de Ajustes.
+    "conObjeto": las poses donde dibujaste el objeto tú (ahí Clad no pone el suyo encima).
+    "mira": "izquierda" si tu dibujo mira a la izquierda: se da vuelta para mirar hacia el puntero.
     Para olvidar un personaje, borra su carpeta.
     """
 }
