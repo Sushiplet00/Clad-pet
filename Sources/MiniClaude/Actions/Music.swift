@@ -23,6 +23,13 @@ enum Music {
 
     static func isRunning(_ p: Player) -> Bool { runningOverride?(p) ?? p.running }
 
+    /// ¿La estás usando ahora (está al frente)? Entonces su ventana no se toca.
+    static func isFront(_ p: Player) -> Bool { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == p.bundleID }
+    /// Esconde la ventana de la app de música; la música sigue sonando
+    static func hideWindow(_ p: Player) {
+        DispatchQueue.main.async { NSRunningApplication.runningApplications(withBundleIdentifier: p.bundleID).first?.hide() }
+    }
+
     /// AppleScript con argumentos (argv): nada de lo que se pide se pega dentro del script
     @discardableResult
     static func run(_ script: String, _ args: [String] = []) -> String? {
@@ -281,8 +288,18 @@ extension Pet {
     func music(_ req: Music.Request, reply: @escaping (String) -> Void) {
         if case .dj(let on) = req {
             let wasOn = djMode
+            let radio = MusicRadio.current
             setDJ(on)
-            guard on else { reply("Listo, guardé la tornamesa 🎶"); return }
+            guard on else {
+                guard wasOn else { reply("La radio ya estaba apagada 🎶"); return }
+                // Al apagar la radio, la música se pausa (en la app donde sonaba la radio)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let p: Music.Player = radio.map { $0.spotify ? .spotify : .music } ?? Music.active()
+                    let paused = Music.send(.pause, to: p)
+                    DispatchQueue.main.async { reply(paused ? "Listo, guardé la tornamesa y pausé la música 🎶" : "Listo, guardé la tornamesa 🎶") }
+                }
+                return
+            }
             guard !wasOn else { reply("Ya estoy de DJ 🎧"); return }
             startRadio(surprise: nil, reply: reply)
             return
@@ -327,6 +344,9 @@ extension Pet {
     func playMood(_ q: String, player p: Music.Player) -> String {
         let local = Music.localMood(q)
         if p == .music {
+            // Al poner música no se te abre la ventana de Música (salvo que la estés usando)
+            let wasFront = Music.isFront(.music)
+            defer { if !wasFront { Music.hideWindow(.music); Thread.sleep(forTimeInterval: 1); Music.hideWindow(.music) } }
             if !Music.isRunning(.music) { Music.run("tell application \"Music\" to launch"); Thread.sleep(forTimeInterval: 2) }
             let lists = Music.playlists()
             var choice: String?

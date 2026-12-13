@@ -156,7 +156,7 @@ enum MusicRadio {
     static func play(_ s: Source) -> Bool {
         let player: Music.Player = s.spotify ? .spotify : .music
         guard player.installed else { return false }
-        let wasRunning = Music.isRunning(player)
+        let wasFront = Music.isFront(player)   // si la estabas usando, su ventana se queda como está
         var started = false
         if s.spotify {
             // play track acepta una playlist, álbum o artista como contexto; el enlace va como argumento, no pegado
@@ -182,10 +182,12 @@ enum MusicRadio {
         current = s
         for _ in 0..<10 {
             Thread.sleep(forTimeInterval: 1)
-            if !wasRunning {
-                DispatchQueue.main.async { NSRunningApplication.runningApplications(withBundleIdentifier: player.bundleID).first?.hide() }
+            // El enlace hace que la app muestre la estación aunque estuviera escondida: se esconde de nuevo
+            if !wasFront { Music.hideWindow(player) }
+            if Music.now(player)?.playing == true {
+                if !wasFront { Thread.sleep(forTimeInterval: 1); Music.hideWindow(player) }
+                return true
             }
-            if Music.now(player)?.playing == true { return true }
         }
         return false
     }
