@@ -9,6 +9,11 @@ extension Pet {
     //   patas   x 7…8 y x 10…11: y 2 en tono oscuro, y 1 del color del cuerpo · sombra x 5…13, y 0
     //   Las manos van siempre a la misma altura, también al caminar (el paso lo marcan los pies).
     // Sentado se dibuja todo 2 filas más abajo y sin patas. Las coordenadas de los objetos son las de parado.
+    //
+    // Personajes (Pet/Character.swift): este archivo dibuja el cuerpo de Clad tal cual. Si elegiste otro personaje,
+    // su cuerpo sale de las poses de su carpeta (rama else de abajo) y todo lo demás (objetos, gorro, audífonos, telaraña,
+    // paracaídas, cartel) se dibuja igual encima. Si el personaje no tiene brazos ("objetos": "flotan"), no se dibujan
+    // las manitos que tocan la laptop o la tornamesa y lo que se sostiene flota a su lado, subiendo y bajando.
 
     override func draw(_ dirty: NSRect) {
         NSColor.clear.set(); bounds.fill(using: .copy)
@@ -22,9 +27,14 @@ extension Pet {
         let nod: CGFloat = listening && Int(t * 2.2) % 2 == 0 ? -U : 0     // cabecea al ritmo
         let jump: CGFloat = roping && ropeFrame == 2 ? 2 * U : 0           // salta cuando la cuerda pasa por abajo
         let b = (hop / U).rounded() * U - (sitting ? 2 * U : 0) + nod + jump
+        let character = PetCharacter.current
+        let floating = character.hold == .floating        // sin brazos: los objetos flotan a su lado
+        var lift: CGFloat = 0                              // cuánto sube lo que flota (en pixeles de Clad)
         func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: NSColor? = nil) {
-            (c ?? body).setFill(); NSRect(x: x * U, y: y * U + b, width: w * U, height: h * U).fill()
+            (c ?? body).setFill(); NSRect(x: x * U, y: (y + lift) * U + b, width: w * U, height: h * U).fill()
         }
+        /// Manitos que tocan un objeto (laptop, tornamesa): un personaje sin brazos no las tiene
+        func hand(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) { if !floating { px(x, y, w, h) } }
         func rgb(_ r: CGFloat, _ g: CGFloat, _ bl: CGFloat) -> NSColor { NSColor(srgbRed: r / 255, green: g / 255, blue: bl / 255, alpha: 1) }
 
         // Se fue: solo queda su cartel "VUELVO PRONTO" (si acercas el puntero, vuelve)
@@ -56,62 +66,117 @@ extension Pet {
         let sweeping = (cleaning && tool == .broom) || (lounging && activity == .sweep && !sitting)   // también barre por gusto
         let boxing = cleaning && (tool == .box || tool == .parcel)
         let headphones = (media == .music || deck) && mood != .held && mood != .scared && !sleepMode
-        let headTop: CGFloat = asleep ? 10 : 11        // última fila de la cabeza (dormido se achica una)
         let pose = prankPose                           // travesuras: trote, trepar, paracaídas
         let phase = walking && !sitting ? Int(t * (pose == .trot ? 16 : 10)) % 2 : -1   // caminando: 0 = pie izq. arriba, 1 = pie der. arriba
+        let blink = t.truncatingRemainder(dividingBy: 4) < 0.12
+        // última fila de la cabeza (Clad dormido se achica una). Otro personaje no baja al sentarse: su pose "sentado"
+        // ya está dibujada así, y el gorro y los audífonos tienen que seguir su cabeza.
+        let headTop: CGFloat = character.builtIn ? (asleep ? 10 : 11) : character.headTop + (sitting ? 2 : 0)
 
         // sombra (no salta)
         NSColor(white: 0, alpha: 0.16).setFill()
         NSRect(x: 5 * U, y: 0, width: 9 * U, height: U).fill()
 
-        // patas (sentado no se ven): arriba en tono oscuro, el pie del color del cuerpo; la que se levanta pierde el pie
-        if !sitting {
-            for (i, x) in [CGFloat(7), 10].enumerated() {
-                if i == phase { px(x, 2, 2, 1) }                   // pie levantado: solo asoma el pie, una fila más arriba
-                else { px(x, 2, 2, 1, legs); px(x, 1, 2, 1) }
+        // La pose que dibujó otro personaje (nil = Clad): si la dibujó con su objeto ("conObjeto"), no se pone el de Clad
+        var drawnPose: PetPose? = nil
+        func ownsProp(_ p: PetPose) -> Bool { drawnPose == p && character.ownProps.contains(p) }
+
+        if character.builtIn {
+            // patas (sentado no se ven): arriba en tono oscuro, el pie del color del cuerpo; la que se levanta pierde el pie
+            if !sitting {
+                for (i, x) in [CGFloat(7), 10].enumerated() {
+                    if i == phase { px(x, 2, 2, 1) }                   // pie levantado: solo asoma el pie, una fila más arriba
+                    else { px(x, 2, 2, 1, legs); px(x, 1, 2, 1) }
+                }
             }
-        }
 
-        // cuerpo
-        px(5, 3, 9, headTop - 2)
-        px(4, 5, 1, 2); px(14, 5, 1, 2)                   // hombros: solo la altura de la banda
+            // cuerpo
+            px(5, 3, 9, headTop - 2)
+            px(4, 5, 1, 2); px(14, 5, 1, 2)                   // hombros: solo la altura de la banda
 
-        // brazos: las manos van adelante cuando sostiene algo (se dibujan con el objeto)
-        if phone || book || laptop || cam || deck || boxing {
-        } else if catching || pose == .parachute || pose == .climb {
-            // "¡dámelo!" (y trepando o colgado del paracaídas): los dos brazos en V, unidos al hombro. Al agitarse
-            // suben juntos y el tramo de adentro crece con la mano para que no se despegue.
-            let w = CGFloat(pose == .parachute ? 0 : Int(t * 6) % 2)
-            px(3, 6, 1, 3 + w); px(2, 8 + w, 1, 2)
-            px(15, 6, 1, 3 + w); px(16, 8 + w, 1, 2)
-        } else if cleaning && tool == .trash {
-            px(3, 5, 1, 2); px(15, 5, 1, 2)
-        } else if cleaning || sweeping {
-            px(3, 5, 1, 2); px(15, 6, 1, 2)                     // el derecho sube 1 a sostener la escoba o el pincel
-        } else if mood == .happy || mood == .scared || mood == .held {
-            let armY: CGFloat = Int(t * 8) % 2 == 0 ? 6 : 5      // agita los brazos (6 como tope: más arriba se despegan)
-            px(3, armY, 1, 2); px(15, armY, 1, 2)
+            // brazos: las manos van adelante cuando sostiene algo (se dibujan con el objeto)
+            if phone || book || laptop || cam || deck || boxing {
+            } else if catching || pose == .parachute || pose == .climb {
+                // "¡dámelo!" (y trepando o colgado del paracaídas): los dos brazos en V, unidos al hombro. Al agitarse
+                // suben juntos y el tramo de adentro crece con la mano para que no se despegue.
+                let w = CGFloat(pose == .parachute ? 0 : Int(t * 6) % 2)
+                px(3, 6, 1, 3 + w); px(2, 8 + w, 1, 2)
+                px(15, 6, 1, 3 + w); px(16, 8 + w, 1, 2)
+            } else if cleaning && tool == .trash {
+                px(3, 5, 1, 2); px(15, 5, 1, 2)
+            } else if cleaning || sweeping {
+                px(3, 5, 1, 2); px(15, 6, 1, 2)                     // el derecho sube 1 a sostener la escoba o el pincel
+            } else if mood == .happy || mood == .scared || mood == .held {
+                let armY: CGFloat = Int(t * 8) % 2 == 0 ? 6 : 5      // agita los brazos (6 como tope: más arriba se despegan)
+                px(3, armY, 1, 2); px(15, armY, 1, 2)
+            } else {
+                px(3, 5, 1, 2); px(15, 5, 1, 2)
+            }
+
+            // ojos
+            let ex = CGFloat(look.x), ey = CGFloat(look.y)
+            if cam {
+                // tapados por la cámara
+            } else if asleep {
+                px(6, 7, 2, 1, eyes); px(11, 7, 2, 1, eyes)
+            } else if mood == .happy || listening {
+                px(6, 7, 1, 1, eyes); px(7, 8, 1, 1, eyes); px(8, 7, 1, 1, eyes)
+                px(10, 7, 1, 1, eyes); px(11, 8, 1, 1, eyes); px(12, 7, 1, 1, eyes)
+            } else if mood == .scared || mood == .held {
+                px(7, 6, 1, 3, eyes); px(11, 6, 1, 3, eyes)
+                if mood == .scared { px(9, 4, 1, 1, eyes) }          // boquita de susto
+            } else if blink {
+                px(7, 7, 1, 1, eyes); px(11, 7, 1, 1, eyes)
+            } else {
+                px(7 + ex, 7 + ey, 1, 2, eyes); px(11 + ex, 7 + ey, 1, 2, eyes)
+            }
+
         } else {
-            px(3, 5, 1, 2); px(15, 5, 1, 2)
-        }
-
-        // ojos
-        let ex = CGFloat(look.x), ey = CGFloat(look.y)
-        let blink = t.truncatingRemainder(dividingBy: 4) < 0.12
-        if cam {
-            // tapados por la cámara
-        } else if asleep {
-            px(6, 7, 2, 1, eyes); px(11, 7, 2, 1, eyes)
-        } else if mood == .happy || listening {
-            px(6, 7, 1, 1, eyes); px(7, 8, 1, 1, eyes); px(8, 7, 1, 1, eyes)
-            px(10, 7, 1, 1, eyes); px(11, 8, 1, 1, eyes); px(12, 7, 1, 1, eyes)
-        } else if mood == .scared || mood == .held {
-            px(7, 6, 1, 3, eyes); px(11, 6, 1, 3, eyes)
-            if mood == .scared { px(9, 4, 1, 1, eyes) }          // boquita de susto
-        } else if blink {
-            px(7, 7, 1, 1, eyes); px(11, 7, 1, 1, eyes)
-        } else {
-            px(7 + ex, 7 + ey, 1, 2, eyes); px(11 + ex, 7 + ey, 1, 2, eyes)
+            // Otro personaje: la pose que le toca, o la más parecida que tenga (PetCharacter.resolve)
+            var want: PetPose = .idle
+            if cam { want = .camera }
+            else if pose == .parachute { want = .parachute }
+            else if pose == .climb { want = .climb }
+            else if sleepMode { want = .sleep }
+            else if asleep { want = .nap }
+            else if laptop { want = .laptop }
+            else if phone { want = .phone }
+            else if book { want = .book }
+            else if deck { want = .dj }
+            else if catching { want = .catching }
+            else if cleaning && tool == .brush { want = .brush }
+            else if cleaning && tool == .trash { want = .trash }
+            else if boxing { want = .box }
+            else if sweeping { want = .sweep }
+            else if roping { want = .rope }
+            else if mood == .held { want = .held }
+            else if mood == .scared { want = .scared }
+            else if mood == .happy { want = .happy }
+            else if listening { want = .music }
+            else if hop > U / 2 { want = .hop }
+            else if walking && !sitting { want = pose == .trot ? .trot : .walk }
+            else if sitting { want = .sit }
+            else if blink { want = .blink }
+            drawnPose = character.resolve(want)
+            if let f = character.frame(want, t: t) {
+                let s = character.pixel                                       // 1, o 0,5 para dibujos con más detalle
+                let x0 = ((19 - CGFloat(f.width) * s) / 2 / s).rounded(.down) * s   // centrado
+                let y0: CGFloat = 1 + (sitting ? 2 : 0)                       // la última fila en los pies
+                let flip = character.facesLeft && look.x > 0 && !cam    // dibujado mirando a la izquierda: se da vuelta hacia el puntero
+                for y in 0..<f.height {
+                    for x in 0..<f.width {
+                        guard let k = f.at(flip ? f.width - 1 - x : x, y) else { continue }
+                        let c: NSColor
+                        switch k {
+                        case .body: c = body
+                        case .legs: c = legs
+                        case .eyes: c = eyes
+                        case .fixed(let fixed): c = fixed
+                        }
+                        px(x0 + CGFloat(x) * s, y0 + CGFloat(y) * s, s, s, c)
+                    }
+                }
+            }
         }
 
         // gorro de pijama: borde blanco, cuerpo azul con rayas que se dobla hacia un lado, y pompón
@@ -150,14 +215,18 @@ extension Pet {
             px(1, 16, 17, 1, ink)                                   // borde de abajo
         }
 
+        // Sin brazos, lo que se sostiene flota a su lado: sube y baja un pixel (el basurero y la tornamesa van en el suelo)
+        let drift: CGFloat = floating ? CGFloat(Int(t * 2) % 2) + 1 : 0
+
         // celular visto desde atrás, con la cámara
-        if phone {
+        lift = drift
+        if phone && !ownsProp(.phone) {
             px(8, 2, 3, 5, ink)
             px(9, 5, 1, 1, rgb(123, 121, 119))
         }
 
         // libro visto desde afuera: borde de las hojas, tapas, lomo y una hoja que se levanta al darla vuelta
-        if book {
+        if book && !ownsProp(.book) {
             let blue = rgb(97, 112, 157), spine = rgb(64, 82, 123), back = rgb(146, 162, 201)
             let paper = rgb(250, 245, 228), gold = rgb(243, 203, 110)
             px(5, 6, 9, 1, paper)
@@ -173,16 +242,17 @@ extension Pet {
         }
 
         // laptop vista desde atrás: tapa plateada con logo, base y manitos tecleando
-        if laptop {
+        if laptop && !ownsProp(.laptop) {
             px(6, 3, 7, 4, rgb(211, 209, 205))
             px(9, 4, 1, 2, .white)                                // logo
             px(5, 2, 9, 1, rgb(150, 148, 144))                    // base
             let k = Int(t * 9) % 2
-            px(5, k == 0 ? 3 : 4, 1, 1); px(13, k == 1 ? 3 : 4, 1, 1)
+            hand(5, k == 0 ? 3 : 4, 1, 1); hand(13, k == 1 ? 3 : 4, 1, 1)
         }
 
+        lift = 0
         // tornamesa de DJ: mueble oscuro, disco girando, luces que parpadean y manitos haciendo scratch
-        if deck && !phone && !book {
+        if deck && !phone && !book && !ownsProp(.dj) {
             let wood = NSColor(white: 0.20, alpha: 1), top = NSColor(white: 0.36, alpha: 1)
             px(1, 2, 17, 3, wood)
             px(1, 5, 17, 1, top)
@@ -196,11 +266,12 @@ extension Pet {
             px(15, 3, 1, 1, rgb(217, 64, 64))
             px(3, 3, 5, 1, NSColor(white: 0.28, alpha: 1))
             let scratch = CGFloat(Int(t * 6) % 2)
-            px(2 + scratch * 2, 6, 2, 1); px(14, 6, 2, 1)
+            hand(2 + scratch * 2, 6, 2, 1); hand(14, 6, 2, 1)
         }
 
+        lift = drift
         // cámara de fotos frente a la cara: sube, apunta y dispara el flash
-        if cam {
+        if cam && !ownsProp(.camera) {
             let e = t - cameraStart
             let lift: CGFloat = e < 0.25 ? -3 : (e > 1.9 ? -2 : 0)
             let dark = rgb(72, 72, 72), ring = rgb(157, 157, 157)
@@ -220,7 +291,7 @@ extension Pet {
         }
 
         // cuerda para saltar: pasa por arriba, adelante, por debajo (y él salta) y por detrás
-        if roping {
+        if roping && !ownsProp(.rope) {
             let pink = rgb(240, 143, 157)
             switch ropeFrame {
             case 0: px(3, 7, 1, 7, pink); px(15, 7, 1, 7, pink); px(3, 13, 13, 1, pink)        // arriba de la cabeza
@@ -231,7 +302,7 @@ extension Pet {
         }
 
         // escoba (ordenar o barrer por gusto): mango en diagonal desde la mano derecha, amarra roja y cerdas
-        if sweeping {
+        if sweeping && !ownsProp(.sweep) {
             let wood = rgb(158, 111, 66)
             let s = CGFloat(Int((sin(t * 12) * 1.2).rounded()))  // el cepillo va y viene
             px(16, 7, 1, 2, wood); px(15, 5, 1, 2, wood); px(14 + s, 3, 1, 2, wood)
@@ -246,7 +317,7 @@ extension Pet {
         }
 
         // pincel pintando: sube y baja, con la punta del color de la carpeta y manchitas en el suelo
-        if cleaning && tool == .brush {
+        if cleaning && tool == .brush && !ownsProp(.brush) {
             let sw = CGFloat(Int((sin(t * 10) * 1.2).rounded()))
             let wood = rgb(160, 111, 67)
             px(16, 7 + sw, 1, 2, wood); px(17, 6 + sw, 1, 1, wood)
@@ -259,8 +330,9 @@ extension Pet {
             if Int(t * 4) % 3 == 0 { px(17, 2 + sw, 1, 1, paintColor.withAlphaComponent(0.7)) }   // gota
         }
 
+        lift = 0
         // basurero gris al lado: la tapa se abre y cae un papelito cada tanto
-        if cleaning && tool == .trash {
+        if cleaning && tool == .trash && !ownsProp(.trash) {
             let bin = rgb(157, 157, 157), binDark = rgb(120, 120, 120)
             let open = Int(t * 3) % 2 == 0
             px(14, 0, 4, 4, bin)
@@ -271,8 +343,9 @@ extension Pet {
             if open { px(15, 4 + CGFloat(Int((1 - ph) * 2)), 1, 1, NSColor(white: 0.97, alpha: 1)) }
         }
 
+        lift = drift
         // caja de cartón con una tarjeta SD pintada, cargada con los dos brazos
-        if boxing {
+        if boxing && !ownsProp(.box) {
             let bob = CGFloat(Int(t * 6) % 2)
             px(5, 2 + bob, 9, 3, rgb(198, 150, 92))
             px(5, 5 + bob, 9, 1, rgb(158, 116, 64))               // tapas
@@ -280,6 +353,7 @@ extension Pet {
             if tool == .box { px(11, 3 + bob, 1, 1, rgb(83, 97, 120)); px(11, 2 + bob, 2, 1, rgb(83, 97, 120)) }   // tarjetita SD (solo la de la SD)
         }
 
+        lift = 0
         // tela de araña en la esquina de la cabeza; crece con el tiempo sin interacción
         if webLevel > 0 {
             let silk = NSColor(white: 0.93, alpha: 0.9)

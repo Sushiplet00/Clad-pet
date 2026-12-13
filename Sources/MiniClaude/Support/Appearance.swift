@@ -16,8 +16,9 @@ enum PetLook {
     struct Palette {
         let id: String, name: String
         let body: NSColor, eyes: NSColor
-        /// Patas: el mismo color, un poco más oscuro
-        var legs: NSColor { body.blended(withFraction: 0.18, of: .black) ?? body }
+        /// Patas propias (solo personajes de carpeta con colores fijos); si no, el cuerpo un poco más oscuro
+        var legsOverride: NSColor? = nil
+        var legs: NSColor { legsOverride ?? body.blended(withFraction: 0.18, of: .black) ?? body }
     }
 
     static let palettes: [Palette] = [
@@ -36,9 +37,14 @@ enum PetLook {
         set { UserDefaults.standard.set(newValue, forKey: "colorClad"); cachedPalette = nil }
     }
     private static var cachedPalette: Palette?
+    /// Al cambiar de personaje: el nuevo puede traer sus propios colores
+    static func paletteChanged() { cachedPalette = nil }
+    /// La paleta con que se dibuja: la elegida en Color o, si el personaje no acepta color, la suya
     static var palette: Palette {
         if let p = cachedPalette { return p }
-        let p = colorID == "propio" ? custom : (palettes.first { $0.id == colorID } ?? palettes[0])
+        let character = PetCharacter.current
+        let p = !character.acceptsColor && character.palette != nil ? character.palette!
+            : colorID == "propio" ? custom : (palettes.first { $0.id == colorID } ?? palettes[0])
         cachedPalette = p
         return p
     }
