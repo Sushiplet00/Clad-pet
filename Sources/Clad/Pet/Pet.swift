@@ -63,6 +63,7 @@ final class Pet: NSView {
     lazy var sense = ContextSense(pet: self)      // qué estás haciendo (sin mirar la pantalla)
     var presenting = false                         // presentando o en llamada: no ofrece nada
     lazy var dictation = Dictation(pet: self)     // notas dictadas (micrófono solo mientras se ve que escucha)
+    lazy var clock = FrameClock(pet: self)        // cuántos cuadros por segundo (Pet/FrameClock.swift)
     var onDictationChange: (() -> Void)?
     var menuOpen = false
     var sleepMode = false                          // modo dormir: no reacciona a nada hasta un clic izquierdo
@@ -529,7 +530,7 @@ final class Pet: NSView {
 
     @objc func tick() {
         let now = CACurrentMediaTime(); t = now
-        let dt: CGFloat = 1.0 / 60
+        let dt = clock.step(now)                       // tiempo real desde el cuadro anterior (el ritmo cambia, ver FrameClock)
         let m = NSEvent.mouseLocation
         let mSpeed = hypot(m.x - lastMouse.x, m.y - lastMouse.y) / dt
         if mSpeed > 5 { lastMouseMove = now }
@@ -565,6 +566,7 @@ final class Pet: NSView {
             let bodyRect = NSRect(x: center.x - W / 2, y: center.y, width: W, height: 12 * U)
             win.ignoresMouseEvents = !bodyRect.contains(m)          // solo se puede hacer clic sobre él
             needsDisplay = true
+            clock.settle(now, busy: hop > 0 || hopV != 0 || mood == .held, asleep: true, working: false)
             return
         }
 
@@ -700,6 +702,10 @@ final class Pet: NSView {
         let bodyRect = NSRect(x: center.x - W / 2, y: center.y, width: W, height: 12 * U)
         win.ignoresMouseEvents = mood != .held && !bodyRect.contains(m) && !(catching && win.frame.contains(m))
         needsDisplay = true
+        // Rápido solo si algo se mueve o puede cambiar de golpe; quieto en su esquina basta con 15 cuadros
+        let busy = walking || hop > 0 || hopV != 0 || prank != nil || camera || catching || menuOpen
+            || [.held, .scared, .chase, .clean, .happy].contains(mood) || d < PetLook.reach
+        clock.settle(now, busy: busy, asleep: false, working: mood == .clean)
     }
 
     var onSleepChange: ((Bool) -> Void)?

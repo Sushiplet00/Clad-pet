@@ -84,6 +84,5 @@ if Legacy.hadOldApp && SMAppService.mainApp.status != .enabled {
     }
 }
 
-let timer = Timer(timeInterval: 1.0 / 60, target: pet, selector: #selector(Pet.tick), userInfo: nil, repeats: true)
-RunLoop.main.add(timer, forMode: .common)
+pet.clock.start()                           // 60 cuadros/s mientras se mueve, menos quieto (Pet/FrameClock.swift)
 app.run()
