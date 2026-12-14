@@ -5,10 +5,11 @@ import Cocoa
 // Lo tuyo arriba a la derecha en una fichita gris, lo suyo debajo, el campo de escribir dentro del globo tras una línea
 // punteada. Mientras piensa, el globo pasa a ser una nube con tu pregunta en gris y tres puntitos.
 
-/// Panel sin marco que igual puede recibir el teclado; Esc lo cierra
+/// Panel sin marco que igual puede recibir el teclado. Esc corta lo que esté pensando; si no piensa nada, lo cierra.
 final class ChatPanel: NSPanel {
     override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { close() }
+    var onCancel: (() -> Bool)?
+    override func cancelOperation(_ sender: Any?) { if onCancel?() != true { close() } }
 }
 
 final class ChatBalloonView: NSView {

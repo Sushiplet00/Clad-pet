@@ -45,6 +45,8 @@ final class NetWatch {
     private var downSince: Date?
     private(set) var down = false
     var onChange: ((Bool) -> Void)?
+    /// Para quien no tiene a mano la mascota (Claude.run): ¿hay red ahora?
+    private(set) static var offline = false
 
     init() {
         monitor.pathUpdateHandler = { [weak self] path in
@@ -56,6 +58,7 @@ final class NetWatch {
     private func update(_ ok: Bool) {
         if ok {
             downSince = nil
+            NetWatch.offline = false
             if down { down = false; onChange?(false) }
             return
         }
@@ -63,7 +66,7 @@ final class NetWatch {
         let mark = Date(); downSince = mark
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             guard let self = self, self.downSince == mark, !self.down else { return }
-            self.down = true; self.onChange?(true)
+            self.down = true; NetWatch.offline = true; self.onChange?(true)
         }
     }
 }

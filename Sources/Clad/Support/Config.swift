@@ -33,3 +33,16 @@ var aiEnabled: Bool {
     get { UserDefaults.standard.object(forKey: "aiEnabled") as? Bool ?? true }
     set { UserDefaults.standard.set(newValue, forKey: "aiEnabled") }
 }
+
+/// "No pude leer X": si es porque macOS no le dio permiso a Clad, dice dónde se da en vez del error en inglés
+func readFailure(_ place: String, _ error: Error) -> String {
+    func denied(_ e: NSError) -> Bool {
+        (e.domain == NSCocoaErrorDomain && e.code == NSFileReadNoPermissionError)
+            || (e.domain == NSPOSIXErrorDomain && (e.code == Int(EPERM) || e.code == Int(EACCES)))
+    }
+    let ns = error as NSError
+    if denied(ns) || (ns.userInfo[NSUnderlyingErrorKey] as? NSError).map(denied) == true {
+        return "macOS no me deja abrir \(place). Dame permiso en Ajustes del Sistema → Privacidad y seguridad → Archivos y carpetas → Clad, y pídemelo de nuevo."
+    }
+    return "No pude leer \(place): \(error.localizedDescription)"
+}

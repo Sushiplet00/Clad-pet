@@ -280,6 +280,17 @@ extension SettingsWindow {
         v.append(option(radio("Claude Code", on: aiEnabled && AI.provider == .claudeCode, enabled: hasClaude) { [weak self] in
             p.chooseAI(.claudeCode); self?.render()
         }, hasClaude ? "Con tu suscripción a Claude, sin cobro extra." : "Instala Claude Code y corre: claude auth login"))
+        // Si Claude Code está instalado en un lugar raro, se puede señalar a mano (y se puede olvidar)
+        if !hasClaude {
+            v.append(row([button("Elegir dónde está claude…") { [weak self] in
+                if ClaudeFinder.choose() { p.say("✓ encontré a claude", 2) } else { p.say("?", 1.5) }
+                self?.render()
+            }]))
+            v.append(para("Si ya instalaste Claude Code y no lo encuentro: en la Terminal, «command -v claude» te dice dónde está.", small: true))
+        } else if let m = ClaudeFinder.manual, ClaudeFinder.path == m {
+            v.append(row([button("Olvidar") { [weak self] in ClaudeFinder.manual = nil; self?.render() }]))
+            v.append(para("Uso el claude que elegiste: " + m, small: true))
+        }
         v.append(option(radio("Modelo de Apple (en este Mac)", on: aiEnabled && AI.provider == .apple, enabled: AppleModel.status == nil) { [weak self] in
             p.chooseAI(.apple); self?.render()
         }, AppleModel.status ?? "Gratis y nada sale de tu Mac, pero se equivoca más que Claude."))

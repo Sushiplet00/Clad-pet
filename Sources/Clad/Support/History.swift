@@ -44,7 +44,8 @@ enum History {
         let fm = FileManager.default
         guard fm.fileExists(atPath: url.path) else { return migrate() }
         let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
-        if let d = try? Data(contentsOf: url), let e = try? dec.decode([HistoryEntry].self, from: d) { return e }
+        // Una fila sin nada adentro es de una tarea que se cortó antes del primer archivo: no hay qué deshacer
+        if let d = try? Data(contentsOf: url), let e = try? dec.decode([HistoryEntry].self, from: d) { return e.filter { $0.count > 0 || $0.undone } }
         // Dañado: no lo piso, lo aparto para poder revisarlo
         try? fm.moveItem(at: url, to: url.deletingPathExtension().appendingPathExtension("danado-\(Int(Date().timeIntervalSince1970)).json"))
         return []
@@ -80,6 +81,7 @@ enum History {
     }
 
     static func entry(_ id: String) -> HistoryEntry? { entries.first { $0.id == id } }
+    static func remove(_ id: String) { save(entries.filter { $0.id != id }) }
 
     /// La más nueva sin deshacer de esos tipos
     static func latest(_ kinds: Set<HistoryEntry.Kind>) -> HistoryEntry? { entries.last { kinds.contains($0.kind) && !$0.undone } }

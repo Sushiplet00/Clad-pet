@@ -38,6 +38,7 @@ do {
     }
 }
 app.setActivationPolicy(.accessory)          // sin ícono en el Dock
+ClaudeFinder.lookUpInBackground()            // si `claude` no está en las carpetas de siempre, le pregunta a tu Terminal
 
 let vf = NSScreen.main!.visibleFrame
 let start = CGPoint(x: vf.midX, y: vf.minY)

@@ -16,6 +16,13 @@ enum Privacy {
         env["DISABLE_ERROR_REPORTING"] = "1"
         env["DISABLE_FEEDBACK_COMMAND"] = "1"
         env["CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY"] = "1"
+        // Una app abierta desde el Finder no recibe el PATH de la Terminal. Si Claude Code se instaló con npm,
+        // `claude` es un script de Node y necesita encontrar `node`: va primero su propia carpeta (nvm, volta…)
+        let mine = ClaudeFinder.path.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().deletingLastPathComponent().path }
+        let extra = [mine, ClaudeFinder.path.map { URL(fileURLWithPath: $0).deletingLastPathComponent().path },
+                     "/opt/homebrew/bin", "/usr/local/bin"].compactMap { $0 }
+        let path = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        env["PATH"] = (extra.filter { !path.split(separator: ":").contains(Substring($0)) } + [path]).joined(separator: ":")
         return env
     }
 

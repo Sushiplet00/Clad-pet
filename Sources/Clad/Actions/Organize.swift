@@ -54,6 +54,13 @@ enum Organize {
         return files.sorted { added($0) > added($1) }
     }
 
+    /// Si la carpeta no se puede leer (por ejemplo, macOS no le dio permiso a Clad), por qué; nil si se puede.
+    /// looseFiles devuelve una lista vacía en ese caso, y sin esto Clad decía "no hay archivos sueltos".
+    static func readProblem(_ root: (name: String, url: URL)) -> String? {
+        do { _ = try FileManager.default.contentsOfDirectory(atPath: root.url.path); return nil }
+        catch { return readFailure(root.name, error) }
+    }
+
     static func added(_ u: URL) -> Date {
         let v = try? u.resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
         return v?.addedToDirectoryDate ?? v?.creationDate ?? .distantPast
@@ -203,16 +210,23 @@ extension Pet {
         guard mood != .clean else { done("Estoy ocupado con otra cosa, espérame un poquito."); return }
         let moves = Organize.moves(for: plan)
         var doneMoves: [Move] = [], created = Set<String>(), failed = 0
-        workQueue = moves.map { m in { if Organize.perform(m, created: &created) { doneMoves.append(m) } else { failed += 1 } } }
+        let how = plan.mode == .rules ? "según tus reglas" : plan.mode == .date ? "por fecha"
+            : plan.mode == .learned ? "con lo que me enseñaste" : "por proyecto"
+        func title(_ n: Int) -> String {
+            plan.mode == .rules ? "Apliqué tus reglas a \(n) archivo(s)" : "Organicé \(n) archivo(s) de \(plan.rootName) \(how)"
+        }
+        // La fila se crea antes y se completa archivo por archivo: si Clad se cierra a la mitad, lo movido queda anotado
+        let entry = HistoryEntry(kind: plan.mode == .rules ? .rules : .organize, title: title(0))
+        History.add(entry)
+        workQueue = moves.map { m in {
+            if Organize.perform(m, created: &created) {
+                doneMoves.append(m)
+                let n = doneMoves.count, dirs = Array(created)
+                History.update(entry.id) { $0.moves.append(m); $0.createdDirs = dirs; $0.title = title(n) }
+            } else { failed += 1 }
+        } }
         onWorkFinished = { [unowned self] now in
-            let how = plan.mode == .rules ? "según tus reglas" : plan.mode == .date ? "por fecha"
-                : plan.mode == .learned ? "con lo que me enseñaste" : "por proyecto"
-            if !doneMoves.isEmpty {
-                History.add(HistoryEntry(kind: plan.mode == .rules ? .rules : .organize,
-                                         title: plan.mode == .rules ? "Apliqué tus reglas a \(doneMoves.count) archivo(s)"
-                                                                    : "Organicé \(doneMoves.count) archivo(s) de \(plan.rootName) \(how)",
-                                         moves: doneMoves, createdDirs: Array(created)))
-            }
+            if doneMoves.isEmpty { History.remove(entry.id) }
             var msg = plan.mode == .rules ? "¡Listo! Moví \(doneMoves.count) archivo(s) según tus reglas."
                                           : "¡Listo! Organicé \(doneMoves.count) archivo(s) de \(plan.rootName) en \(plan.groups.count) carpeta(s)."
             if failed > 0 { msg += " \(failed) ya no estaban, el destino estaba ocupado o la carpeta no está vigilada, así que los dejé." }
