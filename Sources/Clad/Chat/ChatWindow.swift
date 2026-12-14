@@ -92,6 +92,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         input.action = #selector(send)
         sendButton.onClick = { [weak self] in self?.send() }
         closeButton.onClick = { [weak self] in self?.panel.close() }
+        panel.onCancel = { [weak self] in self?.cancelThinking() ?? false }     // Esc mientras piensa: corta, no cierra
         balloon.cloudText = { [weak self] in self?.lastAsked ?? "" }
         updateTitle()
         applyTheme()
@@ -288,11 +289,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         textView.scrollToEndOfDocument(nil)
     }
 
-    static func claudePath() -> String? {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return ["\(home)/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
-            .first { FileManager.default.isExecutableFile(atPath: $0) }
-    }
+    static func claudePath() -> String? { ClaudeFinder.path }        // ver Chat/ClaudeFinder.swift
 
     @objc func send() {
         let q = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -470,7 +467,12 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                     case .success(let page):
                         self.ask(WebPage.prompt(title: page.title, url: url.absoluteString, text: page.text))
                     case .failure(let e):
-                        self.finish(ok: false, text: "No pude leer esa página: \(e.localizedDescription)")
+                        let code = (e as? URLError)?.code
+                        let offline = NetWatch.offline || code == URLError.Code.notConnectedToInternet || code == URLError.Code.networkConnectionLost
+                        let slow = code == URLError.Code.timedOut
+                        self.finish(ok: false, text: offline ? "No hay internet, así que no puedo abrir esa página."
+                                    : slow ? "La página tardó demasiado en responder. Prueba de nuevo en un rato."
+                                    : "No pude leer esa página: \(e.localizedDescription)")
                     }
                 }
             }
@@ -549,37 +551,35 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             return
         }
         guard let claude = ChatWindow.claudePath() else {
-            append("Clad", "No encontré el comando `claude`. Instala Claude Code para chatear.", .systemRed)
+            append("Clad", "No encontré el comando `claude`. Instala Claude Code, o elige una IA gratis que corre en este Mac en clic derecho → Clad → Ajustes → IA.", .systemRed)
+            return
+        }
+        if NetWatch.offline {
+            append("Clad", Claude.Failure.offline.message + " Lo concreto (ordenar, buscar archivos, la SD) sí funciona sin internet.", .systemRed)
+            pet.say("?", 1.5)
             return
         }
         input.isEnabled = false
         pet.thinking = true
         lastQuestion = q
 
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: claude)
-        p.arguments = ["-p", "--model", ModelPrefs.model("haiku"), "--effort", ModelPrefs.effort, "--tools", "", "--strict-mcp-config",
-                       "--setting-sources", "", "--no-session-persistence", "--system-prompt", systemPrompt]
-        p.currentDirectoryURL = supportDir
-        p.environment = Privacy.claudeEnvironment
-        let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
-        p.standardInput = inPipe; p.standardOutput = outPipe; p.standardError = errPipe
-
-        do { try p.run() } catch {
-            finish(ok: false, text: "No pude abrir `claude`: \(error.localizedDescription)")
-            return
+        let model = ModelPrefs.model("haiku")
+        Claude.launch(claude, ["-p", "--model", model, "--effort", ModelPrefs.effort, "--tools", "", "--strict-mcp-config",
+                               "--setting-sources", "", "--no-session-persistence", "--system-prompt", systemPrompt],
+                      input: ChatWindow.withHistory(turns, q), timeout: Claude.timeout(for: model)) { [weak self] r in
+            switch r {
+            case .success(let text): self?.finish(ok: true, text: text)
+            case .failure(.failed(let m)), .failure(.needsLogin(let m)): self?.finish(ok: false, text: m)
+            case .failure(let e): self?.finish(ok: false, text: e.message)
+            }
         }
-        inPipe.fileHandleForWriting.write(ChatWindow.withHistory(turns, q).data(using: .utf8)!)
-        try? inPipe.fileHandleForWriting.close()
+    }
 
-        DispatchQueue.global().async {
-            let out = String(data: outPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-            let err = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-            p.waitUntilExit()
-            let ok = p.terminationStatus == 0
-            let text = (ok ? out : err + "\n" + out).trimmingCharacters(in: .whitespacesAndNewlines)
-            DispatchQueue.main.async { self.finish(ok: ok, text: text) }
-        }
+    /// Esc mientras piensa: corta la llamada a Claude en vez de cerrar el chat. true si había algo que cortar.
+    func cancelThinking() -> Bool {
+        guard pet.thinking, Claude.busy else { return false }
+        Claude.cancelAll()
+        return true
     }
 
     /// Corrige o reescribe en una llamada aparte; el resultado queda en el portapapeles
@@ -821,7 +821,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     func proposeTidy() {
         let moves: [Move]
         do { moves = try Tidy.plan() } catch {
-            append("Clad", (error as? Watched.NotWatched)?.localizedDescription ?? "No pude leer el escritorio: \(error.localizedDescription)", orange)
+            append("Clad", (error as? Watched.NotWatched)?.localizedDescription ?? readFailure("el escritorio", error), orange)
             return
         }
         guard !moves.isEmpty else { append("Clad", "Tu escritorio ya está ordenado ✨ (no hay archivos sueltos).", orange); return }
@@ -862,6 +862,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     func proposeOrganize(_ root: (name: String, url: URL), mode: Organize.Mode) {
+        if let why = Organize.readProblem(root) { append("Clad", why, .systemRed); return }
         let all = Array(Organize.looseFiles(in: root.url).prefix(Organize.maxFiles))
         guard !all.isEmpty else {
             append("Clad", "\(root.name) no tiene archivos sueltos para organizar ✨", orange); return
@@ -906,6 +907,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                    : "Tus categorías necesitan al menos \(Learned.minExamples) ejemplos cada una. Te abrí la ventana para agregarlos.", orange)
             pet.openSettings(.taught); return
         }
+        if let why = Organize.readProblem(root) { append("Clad", why, .systemRed); return }
         let files = Array(Organize.looseFiles(in: root.url).prefix(Organize.maxFiles)).filter(Learned.isImage)
         guard !files.isEmpty else { append("Clad", "\(root.name) no tiene imágenes sueltas ✨", orange); return }
         input.isEnabled = false

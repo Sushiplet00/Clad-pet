@@ -23,6 +23,13 @@ enum Music {
 
     static func isRunning(_ p: Player) -> Bool { runningOverride?(p) ?? p.running }
 
+    /// ¿La última vez que se le habló a una app de música, macOS dijo que no hay permiso? (para explicarlo en vez de
+    /// decir "no hay música sonando")
+    static var denied = false
+    static func deniedMessage(_ p: Player) -> String {
+        "macOS no me deja controlar \(p.label). Actívalo en Ajustes del Sistema → Privacidad y seguridad → Automatización → Clad → \(p.label), y pídemelo de nuevo."
+    }
+
     /// ¿La estás usando ahora (está al frente)? Entonces su ventana no se toca.
     static func isFront(_ p: Player) -> Bool { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == p.bundleID }
     /// Esconde la ventana de la app de música; la música sigue sonando
@@ -36,12 +43,15 @@ enum Music {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: osascript)
         p.arguments = ["-e", script] + args
-        let out = Pipe(); p.standardOutput = out; p.standardError = Pipe()
+        let out = Pipe(), err = Pipe(); p.standardOutput = out; p.standardError = err
         guard (try? p.run()) != nil else { return nil }
         let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: killer)
         let data = out.fileHandleForReading.readDataToEndOfFile()
+        let errText = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         p.waitUntilExit(); killer.cancel()
+        // -1743: macOS no le dio a Clad permiso de Automatización para esa app
+        denied = errText.contains("-1743") || errText.contains("-1744") || errText.lowercased().contains("not authorized")
         guard p.terminationStatus == 0 else { return nil }
         return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -317,14 +327,14 @@ extension Pet {
                 let ok = Music.send(c, to: p)
                 let what: [Music.Command: String] = [.play: "▶️ A sonar", .pause: "⏸ Pausado", .toggle: "⏯ Listo", .next: "⏭ Siguiente",
                                                     .previous: "⏮ Anterior", .volumeUp: "🔊 Más fuerte", .volumeDown: "🔉 Más bajo"]
-                answer(ok ? "\(what[c]!) (\(p.label))" : "No hay música sonando en \(p.label) ahora.")
+                answer(ok ? "\(what[c]!) (\(p.label))" : Music.denied ? Music.deniedMessage(p) : "No hay música sonando en \(p.label) ahora.")
                 if ok && (c == .next || c == .previous || c == .play) {
                     Thread.sleep(forTimeInterval: 1.2)
                     if let t = Music.now(p), t.playing { answer("♪ \(t.name) — \(t.artist)") }
                 }
             case .nowPlaying:
                 if let t = Music.now(p) { answer("\(t.playing ? "Suena" : "En pausa"): \(t.name) — \(t.artist) (\(p.label))") }
-                else { answer("No está sonando nada.") }
+                else { answer(Music.denied ? Music.deniedMessage(p) : "No está sonando nada.") }
             case .mood(let q):
                 answer(self.playMood(q, player: p))
             case .like:
@@ -365,7 +375,7 @@ extension Pet {
             }
             return Music.playLibraryShuffle()
                 ? "No encontré una playlist tuya para eso, así que puse tu biblioteca en aleatorio 🎲 (Música)."
-                : "No pude poner música en la app Música."
+                : (Music.denied ? Music.deniedMessage(.music) : "No pude poner música en la app Música.")
         }
         var search = local.search
         if aiEnabled {

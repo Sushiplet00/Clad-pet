@@ -88,6 +88,7 @@ final class Pet: NSView {
     var workQueue: [() -> Void] = []               // un paso por archivo o carpeta, mientras barre o pinta
     var onWorkFinished: ((CFTimeInterval) -> Void)?
     var tidyDone: [Move] = [], tidyFailed = 0, tidyCreated = Set<String>(), tidyWhere = ""
+    var tidyEntry = ""                            // fila de Lo último que hice que se va llenando archivo por archivo
     var painted: [Paint.Change] = [], paintedNames: [String] = []
     var nextTidyStep: CFTimeInterval = 0, tidyUntil: CFTimeInterval = 0, tidyInterval = 0.2
     var tidyOrigin = CGPoint.zero, sweepDir: CGFloat = 1
@@ -104,13 +105,22 @@ final class Pet: NSView {
         } catch let e as Watched.NotWatched {
             say("🙅", 1.5); done(e.localizedDescription); return
         } catch {
-            say("?", 1.5); done("No pude leer \(where_): \(error.localizedDescription)"); return
+            say("?", 1.5); done(readFailure(where_, error)); return
         }
         if moves.isEmpty { say("✨", 1.5); done("\(where_.prefix(1).uppercased() + where_.dropFirst()) ya está ordenado ✨ (no hay archivos sueltos)."); return }
         tidyDone = []; tidyFailed = 0; tidyCreated = []
         tidyWhere = folders.map { $0.count == 1 ? Watched.name($0[0]) : "\($0.count) carpetas" } ?? Watched.name(Tidy.desktop)
+        // La fila del historial se crea antes y se completa archivo por archivo (igual que la SD): si Clad se cierra
+        // o se cae a la mitad, lo que alcanzó a mover igual queda en Lo último que hice
+        let entry = HistoryEntry(kind: .tidy, title: "Ordené 0 archivo(s) de \(tidyWhere) por tipo")
+        History.add(entry)
+        tidyEntry = entry.id
         workQueue = moves.map { m in { [unowned self] in
-            if Tidy.perform(m, created: &self.tidyCreated) { self.tidyDone.append(m) } else { self.tidyFailed += 1 }
+            if Tidy.perform(m, created: &self.tidyCreated) {
+                self.tidyDone.append(m)
+                let n = self.tidyDone.count, dirs = Array(self.tidyCreated), w = self.tidyWhere
+                History.update(entry.id) { $0.moves.append(m); $0.createdDirs = dirs; $0.title = "Ordené \(n) archivo(s) de \(w) por tipo" }
+            } else { self.tidyFailed += 1 }
         } }
         onWorkFinished = { [unowned self] now in self.finishTidy(now) }
         startWork(.broom, steps: moves.count)
@@ -134,7 +144,7 @@ final class Pet: NSView {
         if sleepMode { done("Estoy durmiendo 😴 Despiértame con un clic y lo hago."); return }
         let plan: (jobs: [Paint.Job], skipped: Int)
         do { plan = try Paint.plan() } catch {
-            say("?", 1.5); done("No pude leer tu escritorio: \(error.localizedDescription)"); return
+            say("?", 1.5); done(readFailure("tu escritorio", error)); return
         }
         if plan.jobs.isEmpty {
             say("?", 1.5)
@@ -143,17 +153,20 @@ final class Pet: NSView {
             return
         }
         painted = []; paintedNames = []
+        // Se anota carpeta por carpeta: si Clad se cierra a la mitad, los colores puestos igual se pueden quitar
+        let entry = HistoryEntry(kind: .paint, title: "Pinté 0 carpeta(s) del Escritorio")
+        History.add(entry)
         workQueue = plan.jobs.map { job in { [unowned self] in
             if let c = Paint.palette[job.kind] { self.paintColor = c.color }
             if let ch = Paint.apply(job) {
                 self.painted.append(ch)
                 self.paintedNames.append("\(job.url.lastPathComponent) → \(Paint.palette[job.kind]!.name.lowercased())")
+                let n = self.painted.count
+                History.update(entry.id) { $0.tags.append(ch); $0.title = "Pinté \(n) carpeta(s) del Escritorio" }
             }
         } }
         onWorkFinished = { [unowned self] now in
-            if !self.painted.isEmpty {
-                History.add(HistoryEntry(kind: .paint, title: "Pinté \(self.painted.count) carpeta(s) del Escritorio", tags: self.painted))
-            }
+            if self.painted.isEmpty { History.remove(entry.id) }
             var msg = "¡Listo! Pinté \(self.painted.count) carpeta(s):\n" + self.paintedNames.map { "• " + $0 }.joined(separator: "\n")
             if plan.skipped > 0 { msg += "\n\(plan.skipped) carpeta(s) tienen cosas muy mezcladas y las dejé sin color." }
             msg += "\nPara quitarlos: clic derecho → Clad → Lo último que hice (o escríbeme \"quita los colores de las carpetas\")."
@@ -302,10 +315,7 @@ final class Pet: NSView {
     func undoPaint(done: @escaping (String) -> Void) { undoLatest([.paint], none: "No hay colores míos que quitar.", done: done) }
 
     func finishTidy(_ now: CFTimeInterval) {
-        if !tidyDone.isEmpty {
-            History.add(HistoryEntry(kind: .tidy, title: "Ordené \(tidyDone.count) archivo(s) de \(tidyWhere) por tipo",
-                                     moves: tidyDone, createdDirs: Array(tidyCreated)))
-        }
+        if tidyDone.isEmpty { History.remove(tidyEntry) }         // ya se fue anotando archivo por archivo
         let folders = Set(tidyDone.map { FileSearch.pretty(URL(fileURLWithPath: $0.to).deletingLastPathComponent()) })
         let ruled = tidyDone.filter(Tidy.byRule).count
         var msg = "¡Listo! Ordené \(tidyDone.count) archivo(s) en: \(folders.sorted().joined(separator: ", "))."
